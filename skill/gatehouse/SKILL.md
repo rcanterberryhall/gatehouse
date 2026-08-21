@@ -45,3 +45,22 @@ to a passing unit-test suite.**
 | "Tests are green — wrap it up" | The suite cannot verify D/I rows. The walk takes minutes. |
 | "The user didn't mention a sheet" | Users never re-mention it at close-out. Finding it is your job. |
 | "I'll draft a fresh requirements sheet" | Check the design-docs location first — a duplicate discards the engineer's recorded answers. |
+
+## Plan ledger (Phase 4 continuous, Phase 5 gate)
+
+Tick a plan's task boxes **as you execute it** — when the task's commit
+lands, not in a sweep at the end (gatehouse `STANDARDS.md` PLN-001…003).
+Whole tasks only: a half-done task stays fully unticked, and a task dropped
+or superseded mid-plan gets annotated with that decision. Where plans live
+outside the repository the tick is a separate deliberate edit, which is
+exactly where the ledger rots if deferred.
+
+At close-out, reconcile it (PLN-004): every unticked task is either finished
+now or written up as a documented deviation. Plans are not closed with
+unexplained gaps.
+
+| Excuse | Reality |
+|---|---|
+| "I'll tick them all at the end" | The end never comes, and by then you are reconstructing a record instead of keeping one. |
+| "The plan file isn't in the commit" | That is the reason it gets skipped, not a reason it may be. Tick it alongside the commit. |
+| "Most of the task is done — tick it" | PLN-002: partial stays unticked. A half-done task that looks finished is worse than one that looks untouched. |
