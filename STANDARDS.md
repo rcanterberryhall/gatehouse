@@ -149,6 +149,30 @@ by **Inspection of the git history** rather than by a CI gate.
 | VCS-007 | Execution of a plan shall begin from a clean working tree. If uncommitted work is present when execution is about to start, it is surfaced to the engineer for direction (commit, stash, or discard) before any new work is written — new work never silently layers onto unrelated uncommitted changes. | I |
 | VCS-008 | Merged feature branches shall be retained as history, not deleted. The branch ref is a permanent, human-readable landmark of exactly which commits made up a feature; together with the `--no-ff` merge (VCS-002) and any milestone tag (VCS-003) it keeps the project's pedigree navigable. | I |
 
+## Plan execution & traceability — PLN
+
+An implementation plan's checkboxes are the execution ledger: the record of
+which tasks actually ran. That record is only worth reading if it is kept
+while the work happens. Nothing in the toolchain writes back to a plan file,
+so these are engineer/assistant discipline, confirmed by **Inspection of the
+plan files against the history**.
+
+| ID | Requirement | Verify |
+|---|---|---|
+| PLN-001 | A plan's task checkbox shall be ticked when that task's work is committed — in the same change set if the plan lives in the repository, or immediately alongside that commit if it lives outside it. Ticking is part of finishing the task, never a retrospective sweep at the end: a ledger reconstructed afterwards records what someone remembers, not what happened. | I |
+| PLN-002 | A task shall be ticked only when the whole task is complete, including its own verification and commit steps. A partially-executed task stays **fully unticked** — ticking a subset of steps to show progress makes a half-done task indistinguishable from a finished one at a glance. | I |
+| PLN-003 | A task that is deliberately dropped, deferred, or superseded shall be annotated in the plan with that decision and its reason, rather than left silently unticked. An unticked box shall mean exactly one thing: **not done, and not yet decided**. | I |
+| PLN-004 | At close-out (Phase 5) the plan's checkbox state shall be reconciled against what actually shipped, before the sheet is marked *Implemented*. Every remaining unticked task is either completed or recorded as a documented deviation — a plan is not closed with unexplained gaps. | I |
+
+**The failure mode these exist to prevent.** Unticked boxes cost nothing
+individually and everything in aggregate: once a directory of plans is
+uniformly unticked, the boxes carry no information at all, and the only way
+to learn what shipped is to re-derive it from commits, tags and the code —
+which is expensive, and which nobody does at the moment they need the answer.
+Abandoned work then becomes indistinguishable from finished work. The
+reconciliation is far cheaper as four seconds per task during execution than
+as an audit afterwards.
+
 ## How these enter a project
 
 1. The intake sheet's **§7 Applicable Standards & Codes** cites this document
@@ -157,5 +181,8 @@ by **Inspection of the git history** rather than by a CI gate.
 2. **Phase 4** (ROADMAP.md): the first implementation plan establishes
    DOC-001, CODE-001, CODE-003, TST-001, and LOG-001 before any feature
    work.
-3. **Phase 5**: these IDs are verified alongside the sheet's own
-   requirements, by the method listed.
+3. **Phase 4** (ROADMAP.md): PLN-001…003 run continuously through
+   execution — the plan is ticked as it is executed, not after.
+4. **Phase 5**: these IDs are verified alongside the sheet's own
+   requirements, by the method listed, and the plan ledger is reconciled
+   (PLN-004) before the sheet is marked *Implemented*.

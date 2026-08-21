@@ -77,7 +77,9 @@ explicitly deferred with justification.
 to execute and review independently. Each plan opens with a Problem statement
 (the why), then the work. Order plans by dependency.
 
-**Artifact:** `YYYY-MM-DD-plan-N-<topic>.md` files.
+**Artifact:** `YYYY-MM-DD-plan-N-<topic>.md` files. Each task carries
+checkboxes for its steps — these are the execution ledger Phase 4 keeps and
+Phase 5 reconciles (`STANDARDS.md` PLN), not decoration.
 
 **Gate:** plans collectively cover all in-scope requirements; no plan
 depends on a later one.
@@ -108,9 +110,20 @@ enforced in CI) — these are never bolted on later. Findings that
 invalidate a plan flow back into the plan (pre-v0) or the issue tracker
 (post-v0); findings that invalidate the *design* send you back to Phase 2.
 
-**Artifact:** working code on the branch, tests green.
+**Keep the plan ticked as you go** (`STANDARDS.md` PLN-001…003). Ticking a
+task's boxes is part of finishing that task, done when its commit lands — not
+a sweep at the end, which reconstructs a record rather than keeping one. Tick
+whole tasks only: a half-executed task stays fully unticked, and a task
+dropped or superseded mid-plan is annotated with that decision so an unticked
+box always means *not done and not yet decided*. Where plans live outside the
+repository they are not in the commit, so the tick is a separate deliberate
+edit — that is exactly the case where the ledger rots if it is deferred.
 
-**Gate:** all plan checkpoints reviewed; test suite passes.
+**Artifact:** working code on the branch, tests green, and a plan whose
+checkbox state matches what was executed.
+
+**Gate:** all plan checkpoints reviewed; test suite passes; the plan's ticks
+are current.
 
 ## Phase 5 — Verification & close-out *(engineer + AI)*
 
@@ -125,11 +138,16 @@ deviations. Then integrate — the route (merge into the default branch with
 the engineer, never assumed (`STANDARDS.md` VCS-006) — tag the merge point if
 your team tags, and mark the sheet's status *Implemented*.
 
+Reconcile the plan ledger before marking the sheet (`STANDARDS.md`
+PLN-004): every task still unticked is either finished now or written up as a
+documented deviation. A plan is not closed with unexplained gaps — an
+unresolved box at close-out is the last cheap moment to find abandoned work.
+
 **Artifact:** verification record (a checked-off copy of the requirement
-tables is enough); merged code.
+tables is enough); merged code; plans reconciled.
 
 **Gate:** every *shall* verified; the acceptance criteria in §9 demonstrably
-hold.
+hold; no plan carries an unexplained unticked task.
 
 ---
 

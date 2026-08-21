@@ -5,6 +5,21 @@ tags exist (per `STANDARDS.md` DOC-009 / VCS-003). Until then, by date.
 
 ## [Unreleased]
 
+### Added
+- **Plan execution & traceability family** (`STANDARDS.md` PLN-001…004):
+  implementation-plan checkboxes are the execution ledger and shall be ticked
+  as tasks complete — in the same change set where the plan lives in the repo,
+  immediately alongside the commit where it does not. Whole tasks only (a
+  partial task stays fully unticked, PLN-002); dropped or superseded tasks are
+  annotated with the decision so an unticked box means *not done and not yet
+  decided* (PLN-003); and the ledger is reconciled at Phase 5 before a sheet is
+  marked *Implemented* (PLN-004). Prompted by an audit of 230 plan files across
+  11 apps in which 10,403 checkboxes had been left almost entirely unticked
+  despite the work having shipped — the record had to be rebuilt from commits,
+  and abandoned work was indistinguishable from finished work until it was.
+  ROADMAP Phases 3/4/5 updated to keep and reconcile the ledger; intake §7
+  STD-001 row now cites the full family list.
+
 ### Fixed
 - **CTR-003's canonical `.gitattributes` was invalid git syntax and protected
   nothing.** The example printed `*.png *.jpg *.pdf *.ico   binary` on one
