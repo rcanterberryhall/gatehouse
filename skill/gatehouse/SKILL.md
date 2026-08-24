@@ -64,3 +64,28 @@ unexplained gaps.
 | "I'll tick them all at the end" | The end never comes, and by then you are reconstructing a record instead of keeping one. |
 | "The plan file isn't in the commit" | That is the reason it gets skipped, not a reason it may be. Tick it alongside the commit. |
 | "Most of the task is done — tick it" | PLN-002: partial stays unticked. A half-done task that looks finished is worse than one that looks untouched. |
+
+## Citing requirement IDs — say what they mean (every phase)
+
+Every document you write that cites an identifier — design spec, plan,
+README, changelog, verification record, commit message, code comment —
+states what that identifier requires **in the same sentence** (gatehouse
+`STANDARDS.md` DOC-010: a cited ID is intelligible where it is cited, never
+a bare pointer the reader has to go resolve).
+
+- Write "the queue drains oldest-first (REQ-F-007)", not "per REQ-F-007".
+- A bare ID is fine only where the sentence already carries its substance —
+  "plan checkboxes are ticked as each task's commit lands (PLN-001)".
+- Two exceptions. The requirement sheet's own §4–§8 tables, where the ID and
+  its text share a row and the row *is* the definition; and a **coverage
+  manifest** — a plan's `**Requirements:**` header, a traceability matrix, a
+  verification record's ID column — which may list IDs bare *provided the
+  body states each of them where it does that work*. A plan whose only
+  mention of `REQ-F-012` is in its header has documented nothing.
+
+| Excuse | Reality |
+|---|---|
+| "The ID is right there in the sheet" | Not for the reader of *this* document, who is in a plan, a log, or a diff. The lookup costs them more than the clause costs you. |
+| "I'd just be repeating myself" | You state the requirement once per document, not once per project. That is what lets each document stand alone. |
+| "It's only a commit message" | Commit messages are read years later by someone with no sheet and no session context. That reader is who DOC-010 exists for. |
+| "I know what it means" | You are not the reader it fails. You had the sheet in context; the next person has a bare five-character token. |

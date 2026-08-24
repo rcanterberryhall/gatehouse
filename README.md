@@ -16,7 +16,7 @@ verification, with the engineer at every gate.
 |---|---|
 | [`INTAKE-TEMPLATE.md`](INTAKE-TEMPLATE.md) | The requirements sheet. Copy this to start anything new. |
 | [`ROADMAP.md`](ROADMAP.md) | The six-phase process from idea to verified, merged code. |
-| [`STANDARDS.md`](STANDARDS.md) | Day-0 engineering standards every project inherits: README, docstrings + type hints, pinned format/lint gate, tests + CI, structured logging, self-documenting structure (per-package READMEs + a docstring-generated code map, enforced in CI), branch hygiene (feature branch per feature, `--no-ff` merges, tagged milestones, branches retained as history), plan-ledger discipline (plans ticked as tasks complete, reconciled at close-out), and a maintained changelog. |
+| [`STANDARDS.md`](STANDARDS.md) | Day-0 engineering standards every project inherits: README, docstrings + type hints, pinned format/lint gate, tests + CI, structured logging, self-documenting structure (per-package READMEs + a docstring-generated code map, enforced in CI), branch hygiene (feature branch per feature, `--no-ff` merges, tagged milestones, branches retained as history), plan-ledger discipline (plans ticked as tasks complete, reconciled at close-out), readable cross-references (a cited requirement ID is explained where it is cited, never left bare), and a maintained changelog. |
 | [`examples/`](examples/) | Filled-out sheets — one New Project, one Feature. |
 | [`tools/`](tools/) | Reference implementation of the code-map generator (Python, stdlib-only) to vendor into new projects, plus a theoretical C++ mapping. |
 | [`skill/`](skill/) | Optional Claude Code skill: auto-finds the requirements sheet at project start and close-out, and holds the Phase-5 verification gate. |
@@ -36,7 +36,9 @@ verification, with the engineer at every gate.
 
    The sheet's built-in *Note to the design assistant* tells the AI how to
    consume it: treat *shall* and constraints as fixed, probe §10, flag
-   contradictions, and cite requirement IDs in the design spec it produces.
+   contradictions, and cite requirement IDs in the design spec it produces —
+   each one with a short statement of what it requires, so the spec reads
+   without the sheet open.
 4. **Follow the roadmap.** [`ROADMAP.md`](ROADMAP.md) takes it from there —
    design spec → plans → execution → verification against the sheet.
 
@@ -49,7 +51,10 @@ standards, compatibility) are stated once with IDs, and the dialogue spends
 its depth on the genuinely open design questions. The IDs then give you
 traceability for free — every design decision, plan, and verification step
 points back at a numbered requirement, the same way commissioning paperwork
-traces back to a URS.
+traces back to a URS. The one discipline that keeps that from becoming a
+maze: an ID is always cited *with* a short statement of what it requires, so
+following the chain never means opening four files to find out what
+`REQ-N-002` was.
 
 ## License
 

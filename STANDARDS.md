@@ -15,7 +15,10 @@ assistant (or a new engineer) orients from the code map and package READMEs
 instead of scanning source files — cheaper, faster, and more accurate — and
 because the API maps are generated from docstrings and enforced in CI
 (DOC-007/008), that orientation layer cannot silently rot the way
-hand-maintained docs do.
+hand-maintained docs do. The same purpose governs how these documents refer
+to *each other*: a cross-reference that is nothing but an identifier hands
+the reader a lookup instead of a fact, so every ID cited in prose carries a
+short statement of what it requires (DOC-010).
 
 ## Documentation — DOC
 
@@ -30,10 +33,80 @@ hand-maintained docs do.
 | DOC-007 | Once the source tree has more than one package, the project shall maintain a **code map**: a top-level `docs/code_map.md` indexing every package and its role, and a per-package public-API section (signatures + docstring summaries) **auto-generated from the docstrings** into marker-delimited blocks of each package README. Docstrings are the single source; the map is derived, never hand-edited. | I |
 | DOC-008 | The code-map generator shall be enforced automatically: run on pre-commit to regenerate, and run in CI in check mode so that documentation drift fails the build. | D |
 | DOC-009 | Every ongoing project shall keep a changelog (e.g. a `CHANGELOG.md`) recording notable changes — features added, behavior changes, fixes — as they land, grouped under the version or tag they shipped in (VCS-003). It is updated in the same change set that makes the change, so the project's evolution is legible without reconstructing it from git history. | I |
+| DOC-010 | An identifier cited in documentation — a requirement (`REQ-F-003`), constraint (`CON-002`), interface, open question, day-0 standard (`PLN-001`), or plan/task number — shall be **intelligible where it is cited**: the sentence carrying it states, in at least a clause, what that identifier requires. A bare identifier is permitted only where the surrounding sentence already conveys its substance. This binds every artifact that cites IDs — design specs, implementation plans, READMEs, changelogs, verification records, commit-message bodies, and code comments or docstrings — with two exceptions. The requirement sheet's own §4–§8 tables, where the ID and its text share a row and the row *is* the definition; and a **coverage manifest** — a plan's requirements header, a traceability matrix, a verification record's ID column — which may list IDs bare provided the document's body states each of those requirements where it does the work. | I |
 
-A vendorable reference implementation of DOC-007/008 for Python lives in
+A vendorable reference implementation of the derived code map and its CI
+enforcement (DOC-007/008) for Python lives in
 [`tools/gen_code_map.py`](tools/gen_code_map.py) (stdlib-only), with adoption
 steps and a theoretical C++ mapping in [`tools/README.md`](tools/README.md).
+
+### Citing identifiers — DOC-010
+
+An identifier is a pointer, not a meaning. `REQ-F-003` *names* a requirement;
+it does not *state* one. A bare citation charges its reader a lookup — open
+the sheet, find the row, return, resume — and that cost is paid per citation,
+by every reader, to recover something the writer had in hand while writing.
+
+It falls hardest exactly where the traceability chain is most valuable:
+
+- **A reader without the sheet** — reviewing a plan away from the repo,
+  reading a commit message in a log, picking the project up a year later —
+  cannot resolve the ID at all. The document does not stand alone (DOC-004),
+  so for that reader it does not work.
+- **An AI assistant** pays the lookup as a tool call and as context budget.
+  Given `satisfies REQ-N-002` with no sheet in reach it must either fetch or
+  guess, and a guess about a *shall* is how a binding requirement silently
+  goes unmet.
+- **The author, six months later.** A bare ID in your own spec is as opaque
+  to you as to anyone else; the meaning you were relying on lived in working
+  memory and is gone.
+
+The fix costs a clause, not a paragraph. State what the requirement asks for,
+then attach the ID as the label for what was just said:
+
+```
+OK   "...ticked as the task's commit lands (PLN-001)."
+OK   "PLN-001 — plan checkboxes are ticked when the task commits — applies
+      to every plan in this directory."
+OK   "Two plans were superseded by the schema change and are annotated as
+      such rather than left unticked (PLN-003)."
+
+BAD  "...must satisfy PLN-001."
+BAD  "See DOC-007 and CODE-003."
+BAD  "Deviations from REQ-N-002 and REQ-N-004 are documented below."
+```
+
+Each BAD line is an instruction to go look something up, written by someone
+who already knew the answer.
+
+**Two exceptions.** The first is the requirement sheet's own §4–§8 tables.
+There the ID and its text share a row — the row *is* the definition, and
+glossing the ID inside it would be circular. The rule still holds elsewhere in
+the same sheet, including its §9 Acceptance Criteria and its §1–§3 prose.
+
+The second is a **coverage manifest**: a list whose whole purpose is to
+enumerate which requirements a document covers — a plan's `**Requirements:**`
+header, a traceability matrix, the ID column of a verification record. A
+manifest is an index into the document, not a claim about any requirement, and
+glossing it would duplicate the body it points at. So it may list IDs bare:
+
+```
+OK   **Requirements:** REQ-F-003, REQ-F-004, REQ-F-012, CON-005
+     ...provided the plan below says, where it does that work, that chapter
+     slots bind to a single procedure version (REQ-F-003), that rebinding
+     records the prior version (REQ-F-004), and so on.
+```
+
+**The manifest exception is void if the body never states them.** A plan whose
+only mention of `REQ-F-012` is in its header has not documented that
+requirement anywhere — it has listed a token and moved on, which is the exact
+failure DOC-010 exists to prevent. The manifest earns its shorthand by being
+redundant with the body, never by replacing it.
+
+**This is not a licence to pad.** Documentation stays factual and free of
+rhetorical filler (DOC-004): the gloss is the requirement said plainly, not a
+restatement of the sentence around it. Where a passage already says what the
+requirement asks for, the ID rides along bare and the clause is satisfied.
 
 ## Code quality — CODE
 
@@ -76,7 +149,9 @@ painful to diagnose after the fact.
 | CTR-002 | Vendored data, reference libraries, or test fixtures that intentionally ship with CRLF or mixed line endings shall be excluded from normalization (`-text` on their paths) so the line-ending policy never rewrites their bytes — which would otherwise dirty the working tree after a re-checkout and break byte-compared fixtures. | I |
 | CTR-003 | Binary assets (images, PDFs, office documents, archives, model files) shall be marked `binary` so no normalization can ever touch them, rather than relying solely on git's text/binary auto-detection. Verified by running `git check-attr binary -- <sample of each type>` and confirming every one reports `binary: set` — **not** by reading the `.gitattributes` file, which can look correct while git has rejected the line (see below). | I |
 
-A canonical `.gitattributes` satisfying CTR-001…003:
+A canonical `.gitattributes` satisfying all three — LF forced on the files
+executed inside the image (CTR-001), vendored CRLF data left unnormalized
+(CTR-002), and binary assets marked `binary` (CTR-003):
 
 ```gitattributes
 * text=auto eol=lf
@@ -123,7 +198,8 @@ a.pdf: binary: set
 a.ico: binary: set
 ```
 
-Any `unspecified` in that output means CTR-003 is unmet for that type.
+Any `unspecified` in that output means that file type is not marked
+`binary`, so CTR-003 is unmet for it.
 
 Note for existing projects adopting this later: `.gitattributes` only governs
 future checkouts, so a working tree already checked out with CRLF will not fix
@@ -178,11 +254,17 @@ as an audit afterwards.
 1. The intake sheet's **§7 Applicable Standards & Codes** cites this document
    by default. Delete the row only with a reason — that deletion is itself a
    documented *should*-deviation.
-2. **Phase 4** (ROADMAP.md): the first implementation plan establishes
-   DOC-001, CODE-001, CODE-003, TST-001, and LOG-001 before any feature
-   work.
+2. **Phase 4** (ROADMAP.md): the first implementation plan establishes the
+   essentials before any feature work — a README covering what/run/test/config
+   (DOC-001), type hints with a type checker in CI (CODE-001), a
+   version-pinned formatter and linter gate (CODE-003), a test runner in CI
+   (TST-001), and structured logging (LOG-001).
 3. **Phase 4** (ROADMAP.md): PLN-001…003 run continuously through
    execution — the plan is ticked as it is executed, not after.
-4. **Phase 5**: these IDs are verified alongside the sheet's own
+4. **Phases 2–5**: DOC-010 governs every document the process produces —
+   design spec, implementation plans, verification record, changelog, commit
+   messages — so each requirement ID they cite arrives with a short statement
+   of what that requirement asks for.
+5. **Phase 5**: these IDs are verified alongside the sheet's own
    requirements, by the method listed, and the plan ledger is reconciled
    (PLN-004) before the sheet is marked *Implemented*.
