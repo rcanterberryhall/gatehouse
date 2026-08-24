@@ -86,9 +86,8 @@ same sheet's §9 Acceptance Criteria and its §1–§3 prose.
 
 **This is not a licence to pad.** Documentation stays factual and free of
 rhetorical filler (DOC-004): the gloss is the requirement said plainly, not a
-restatement of the sentence around it. Where
-a passage already says what the requirement asks for, the ID rides along bare
-and the clause is satisfied.
+restatement of the sentence around it. Where a passage already says what the
+requirement asks for, the ID rides along bare and the clause is satisfied.
 
 ## Code quality — CODE
 
