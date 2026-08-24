@@ -19,7 +19,9 @@ flowchart LR
 
 The chain is traceable end to end: requirement IDs (Phase 0) are cited by the
 design spec (Phase 2), covered by plans (Phase 3), and checked off one by one
-at verification (Phase 5).
+at verification (Phase 5). Every citation along that chain states what the
+requirement asks for, so each document reads on its own instead of sending
+its reader back to the sheet (`STANDARDS.md` DOC-010).
 
 ---
 
@@ -60,7 +62,9 @@ moving on.
 
 **Do:** the assistant writes the design spec — architecture, components, data
 flow, error handling, testing approach — citing requirement IDs so each
-decision traces to a requirement. Any *should* it declines to satisfy gets a
+decision traces to a requirement, and saying what each cited requirement asks
+for as it goes, so the spec is readable without the sheet open
+(`STANDARDS.md` DOC-010). Any *should* it declines to satisfy gets a
 documented justification.
 
 **Artifact:** `YYYY-MM-DD-<topic>-design.md`, wherever your team keeps
@@ -75,7 +79,10 @@ explicitly deferred with justification.
 
 **Do:** decompose the design into numbered implementation plans small enough
 to execute and review independently. Each plan opens with a Problem statement
-(the why), then the work. Order plans by dependency.
+(the why), then the work. Order plans by dependency. A plan is executed by
+someone reading it alone, so a requirement it cites is stated as well as
+named (`STANDARDS.md` DOC-010) — "the queue drains oldest-first (REQ-F-007)",
+not "per REQ-F-007".
 
 **Artifact:** `YYYY-MM-DD-plan-N-<topic>.md` files. Each task carries
 checkboxes for its steps — these are the execution ledger Phase 4 keeps and
@@ -144,7 +151,10 @@ documented deviation. A plan is not closed with unexplained gaps — an
 unresolved box at close-out is the last cheap moment to find abandoned work.
 
 **Artifact:** verification record (a checked-off copy of the requirement
-tables is enough); merged code; plans reconciled.
+tables is enough); merged code; plans reconciled. Where the record adds prose
+— a *should* deviation, a note on how a row was demonstrated — it names the
+requirement and states it (`STANDARDS.md` DOC-010): a deviation nobody can
+read without the sheet is not a documented deviation.
 
 **Gate:** every *shall* verified; the acceptance criteria in §9 demonstrably
 hold; no plan carries an unexplained unticked task.

@@ -107,8 +107,9 @@ environment ("The host will remain air-gapped"). -->
 industry codes, internal coding standards, style guides, security policies.
 Cite the clause/section where it matters. STD-001 is pre-filled: the
 gatehouse day-0 standards (documentation, type hints, tests/CI, logging,
-containerization, plan traceability) apply to every project by default — remove the row only with a documented
-reason. -->
+containerization, plan traceability, and glossing cited requirement IDs
+rather than citing them bare) apply to every project by default — remove the
+row only with a documented reason. -->
 
 | ID | Standard / Code | Applies to |
 |---|---|---|
@@ -129,7 +130,9 @@ mode: which existing behaviors must NOT change. -->
 ## 9. Acceptance Criteria
 
 <!-- The demonstrable end state: "this is done when ...". A short list an
-engineer could walk through at handover, SAT-style. May cite requirement IDs.
+engineer could walk through at handover, SAT-style. May cite requirement IDs
+— state what each one requires on the same line, so the list can be walked
+without the §4/§5 tables open (`STANDARDS.md` DOC-010).
 This is the contract for Phase 5 (Verification) in ROADMAP.md. -->
 
 1.
@@ -180,5 +183,11 @@ session:
   **§10 Open Questions**, on gaps you notice, and on genuine design forks.
 - Where the sheet is silent, ask — don't assume.
 - In the design spec you produce, cite requirement IDs (REQ-F-001, CON-002,
-  ...) so every design decision traces back to a requirement, and flag any
-  **should** you choose not to satisfy, with justification.
+  ...) so every design decision traces back to a requirement — and **say what
+  each cited requirement asks for in the same sentence**, rather than leaving
+  a bare ID for the reader to look up (gatehouse `STANDARDS.md` DOC-010).
+  "Results paginate at 50 rows (REQ-N-004)" is traceable *and* readable;
+  "satisfies REQ-N-004" is neither unless this sheet is open beside it. The
+  same applies to the plans, commit messages and verification record that
+  follow.
+- Flag any **should** you choose not to satisfy, with justification.

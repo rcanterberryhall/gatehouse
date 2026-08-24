@@ -15,7 +15,10 @@ assistant (or a new engineer) orients from the code map and package READMEs
 instead of scanning source files — cheaper, faster, and more accurate — and
 because the API maps are generated from docstrings and enforced in CI
 (DOC-007/008), that orientation layer cannot silently rot the way
-hand-maintained docs do.
+hand-maintained docs do. The same purpose governs how these documents refer
+to *each other*: a cross-reference that is nothing but an identifier hands
+the reader a lookup instead of a fact, so every ID cited in prose carries a
+short statement of what it requires (DOC-010).
 
 ## Documentation — DOC
 
@@ -30,10 +33,60 @@ hand-maintained docs do.
 | DOC-007 | Once the source tree has more than one package, the project shall maintain a **code map**: a top-level `docs/code_map.md` indexing every package and its role, and a per-package public-API section (signatures + docstring summaries) **auto-generated from the docstrings** into marker-delimited blocks of each package README. Docstrings are the single source; the map is derived, never hand-edited. | I |
 | DOC-008 | The code-map generator shall be enforced automatically: run on pre-commit to regenerate, and run in CI in check mode so that documentation drift fails the build. | D |
 | DOC-009 | Every ongoing project shall keep a changelog (e.g. a `CHANGELOG.md`) recording notable changes — features added, behavior changes, fixes — as they land, grouped under the version or tag they shipped in (VCS-003). It is updated in the same change set that makes the change, so the project's evolution is legible without reconstructing it from git history. | I |
+| DOC-010 | An identifier cited in documentation — a requirement (`REQ-F-003`), constraint (`CON-002`), interface, open question, day-0 standard (`PLN-001`), or plan/task number — shall be **intelligible where it is cited**: the sentence carrying it states, in at least a clause, what that identifier requires. A bare identifier is permitted only where the surrounding sentence already conveys its substance. This binds every artifact that cites IDs — design specs, implementation plans, READMEs, changelogs, verification records, commit-message bodies, and code comments or docstrings — with one exception: the requirement sheet's own §4–§8 tables, where the ID's row *is* its definition. | I |
 
 A vendorable reference implementation of DOC-007/008 for Python lives in
 [`tools/gen_code_map.py`](tools/gen_code_map.py) (stdlib-only), with adoption
 steps and a theoretical C++ mapping in [`tools/README.md`](tools/README.md).
+
+### Citing identifiers — DOC-010
+
+An identifier is a pointer, not a meaning. `REQ-F-003` *names* a requirement;
+it does not *state* one. A bare citation charges its reader a lookup — open
+the sheet, find the row, return, resume — and that cost is paid per citation,
+by every reader, to recover something the writer had in hand while writing.
+
+It falls hardest exactly where the traceability chain is most valuable:
+
+- **A reader without the sheet** — reviewing a plan away from the repo,
+  reading a commit message in a log, picking the project up a year later —
+  cannot resolve the ID at all. The document does not stand alone (DOC-004),
+  so for that reader it does not work.
+- **An AI assistant** pays the lookup as a tool call and as context budget.
+  Given `satisfies REQ-N-002` with no sheet in reach it must either fetch or
+  guess, and a guess about a *shall* is how a binding requirement silently
+  goes unmet.
+- **The author, six months later.** A bare ID in your own spec is as opaque
+  to you as to anyone else; the meaning you were relying on lived in working
+  memory and is gone.
+
+The fix costs a clause, not a paragraph. State what the requirement asks for,
+then attach the ID as the label for what was just said:
+
+```
+OK   "...ticked as the task's commit lands (PLN-001)."
+OK   "PLN-001 — plan checkboxes are ticked when the task commits — applies
+      to every plan in this directory."
+OK   "Two plans were superseded by the schema change and are annotated as
+      such rather than left unticked (PLN-003)."
+
+BAD  "...must satisfy PLN-001."
+BAD  "See DOC-007 and CODE-003."
+BAD  "Deviations from REQ-N-002 and REQ-N-004 are documented below."
+```
+
+Each BAD line is an instruction to go look something up, written by someone
+who already knew the answer.
+
+**The one exception** is the requirement sheet's own §4–§8 tables. There the
+ID and its text share a row — the row *is* the definition, and glossing the
+ID inside it would be circular. Everywhere else the rule holds, including the
+same sheet's §9 Acceptance Criteria and its §1–§3 prose.
+
+**This is not a licence to pad.** DOC-004 still governs: the gloss is the
+requirement said plainly, not a restatement of the sentence around it. Where
+a passage already says what the requirement asks for, the ID rides along bare
+and the clause is satisfied.
 
 ## Code quality — CODE
 
@@ -183,6 +236,10 @@ as an audit afterwards.
    work.
 3. **Phase 4** (ROADMAP.md): PLN-001…003 run continuously through
    execution — the plan is ticked as it is executed, not after.
-4. **Phase 5**: these IDs are verified alongside the sheet's own
+4. **Phases 2–5**: DOC-010 governs every document the process produces —
+   design spec, implementation plans, verification record, changelog, commit
+   messages — so each requirement ID they cite arrives with a short statement
+   of what that requirement asks for.
+5. **Phase 5**: these IDs are verified alongside the sheet's own
    requirements, by the method listed, and the plan ledger is reconciled
    (PLN-004) before the sheet is marked *Implemented*.

@@ -6,6 +6,23 @@ tags exist (per `STANDARDS.md` DOC-009 / VCS-003). Until then, by date.
 ## [Unreleased]
 
 ### Added
+- **DOC-010 — a cited requirement ID carries its meaning** (`STANDARDS.md`):
+  an identifier cited in documentation shall be intelligible where it is
+  cited — the sentence carrying it states, in at least a clause, what that
+  identifier requires. A bare ID is permitted only where the surrounding
+  sentence already conveys its substance. It binds design specs,
+  implementation plans, READMEs, changelogs, verification records,
+  commit-message bodies, and code comments or docstrings; the requirement
+  sheet's own §4–§8 tables are the sole exception, since there the ID and its
+  text share a row and the row *is* the definition. Prompted by what the
+  alternative costs: `REQ-N-002` names a requirement without stating one, so
+  every bare citation charges each reader a lookup — and charges an AI
+  assistant a tool call plus context it may not have, where the cheap
+  alternative is guessing about a *shall*. Propagated to the intake sheet's
+  *Note to the design assistant* (the line that had been teaching "cite
+  requirement IDs" without teaching the gloss), §7 and §9; ROADMAP Phases 2,
+  3 and 5; the README; and the gatehouse skill, so the rule applies while
+  documents are being drafted and not only at Phase-5 inspection.
 - **Plan execution & traceability family** (`STANDARDS.md` PLN-001…004):
   implementation-plan checkboxes are the execution ledger and shall be ticked
   as tasks complete — in the same change set where the plan lives in the repo,
