@@ -35,7 +35,8 @@ short statement of what it requires (DOC-010).
 | DOC-009 | Every ongoing project shall keep a changelog (e.g. a `CHANGELOG.md`) recording notable changes — features added, behavior changes, fixes — as they land, grouped under the version or tag they shipped in (VCS-003). It is updated in the same change set that makes the change, so the project's evolution is legible without reconstructing it from git history. | I |
 | DOC-010 | An identifier cited in documentation — a requirement (`REQ-F-003`), constraint (`CON-002`), interface, open question, day-0 standard (`PLN-001`), or plan/task number — shall be **intelligible where it is cited**: the sentence carrying it states, in at least a clause, what that identifier requires. A bare identifier is permitted only where the surrounding sentence already conveys its substance. This binds every artifact that cites IDs — design specs, implementation plans, READMEs, changelogs, verification records, commit-message bodies, and code comments or docstrings — with one exception: the requirement sheet's own §4–§8 tables, where the ID's row *is* its definition. | I |
 
-A vendorable reference implementation of DOC-007/008 for Python lives in
+A vendorable reference implementation of the derived code map and its CI
+enforcement (DOC-007/008) for Python lives in
 [`tools/gen_code_map.py`](tools/gen_code_map.py) (stdlib-only), with adoption
 steps and a theoretical C++ mapping in [`tools/README.md`](tools/README.md).
 
@@ -83,8 +84,9 @@ ID and its text share a row — the row *is* the definition, and glossing the
 ID inside it would be circular. Everywhere else the rule holds, including the
 same sheet's §9 Acceptance Criteria and its §1–§3 prose.
 
-**This is not a licence to pad.** DOC-004 still governs: the gloss is the
-requirement said plainly, not a restatement of the sentence around it. Where
+**This is not a licence to pad.** Documentation stays factual and free of
+rhetorical filler (DOC-004): the gloss is the requirement said plainly, not a
+restatement of the sentence around it. Where
 a passage already says what the requirement asks for, the ID rides along bare
 and the clause is satisfied.
 
@@ -129,7 +131,9 @@ painful to diagnose after the fact.
 | CTR-002 | Vendored data, reference libraries, or test fixtures that intentionally ship with CRLF or mixed line endings shall be excluded from normalization (`-text` on their paths) so the line-ending policy never rewrites their bytes — which would otherwise dirty the working tree after a re-checkout and break byte-compared fixtures. | I |
 | CTR-003 | Binary assets (images, PDFs, office documents, archives, model files) shall be marked `binary` so no normalization can ever touch them, rather than relying solely on git's text/binary auto-detection. Verified by running `git check-attr binary -- <sample of each type>` and confirming every one reports `binary: set` — **not** by reading the `.gitattributes` file, which can look correct while git has rejected the line (see below). | I |
 
-A canonical `.gitattributes` satisfying CTR-001…003:
+A canonical `.gitattributes` satisfying all three — LF forced on the files
+executed inside the image (CTR-001), vendored CRLF data left unnormalized
+(CTR-002), and binary assets marked `binary` (CTR-003):
 
 ```gitattributes
 * text=auto eol=lf
@@ -176,7 +180,8 @@ a.pdf: binary: set
 a.ico: binary: set
 ```
 
-Any `unspecified` in that output means CTR-003 is unmet for that type.
+Any `unspecified` in that output means that file type is not marked
+`binary`, so CTR-003 is unmet for it.
 
 Note for existing projects adopting this later: `.gitattributes` only governs
 future checkouts, so a working tree already checked out with CRLF will not fix
@@ -231,9 +236,11 @@ as an audit afterwards.
 1. The intake sheet's **§7 Applicable Standards & Codes** cites this document
    by default. Delete the row only with a reason — that deletion is itself a
    documented *should*-deviation.
-2. **Phase 4** (ROADMAP.md): the first implementation plan establishes
-   DOC-001, CODE-001, CODE-003, TST-001, and LOG-001 before any feature
-   work.
+2. **Phase 4** (ROADMAP.md): the first implementation plan establishes the
+   essentials before any feature work — a README covering what/run/test/config
+   (DOC-001), type hints with a type checker in CI (CODE-001), a
+   version-pinned formatter and linter gate (CODE-003), a test runner in CI
+   (TST-001), and structured logging (LOG-001).
 3. **Phase 4** (ROADMAP.md): PLN-001…003 run continuously through
    execution — the plan is ticked as it is executed, not after.
 4. **Phases 2–5**: DOC-010 governs every document the process produces —

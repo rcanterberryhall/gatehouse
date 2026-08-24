@@ -113,7 +113,7 @@ row only with a documented reason. -->
 
 | ID | Standard / Code | Applies to |
 |---|---|---|
-| STD-001 | gatehouse `STANDARDS.md` (day-0 engineering standards) | Whole project — DOC/CODE/TST/LOG/CTR/VCS/PLN requirements |
+| STD-001 | gatehouse `STANDARDS.md` (day-0 engineering standards) | Whole project — documentation, code quality, testing, logging, containerization, version control and plan traceability (families DOC, CODE, TST, LOG, CTR, VCS, PLN) |
 | STD-002 | | |
 
 ## 8. Interfaces & Compatibility

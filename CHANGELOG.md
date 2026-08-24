@@ -37,6 +37,23 @@ tags exist (per `STANDARDS.md` DOC-009 / VCS-003). Until then, by date.
   ROADMAP Phases 3/4/5 updated to keep and reconcile the ledger; intake §7
   STD-001 row now cites the full family list.
 
+### Changed
+- **Gatehouse's own bare ID citations glossed**, so the repo that publishes
+  DOC-010 — a cited identifier states what it requires — complies with it.
+  Every offender was one of two shapes. *Enumerated ID lists*:
+  `STANDARDS.md`'s "the first implementation plan establishes DOC-001,
+  CODE-001, CODE-003, TST-001, and LOG-001" now says what each one
+  establishes (README, type hints in CI, pinned format/lint gate, test runner
+  in CI, structured logging). *Family shorthand*: `DOC/CODE/TST/LOG/CTR/VCS/PLN`
+  in the intake sheet's §7 STD-001 row and `DOC/CODE/TST/LOG` in ROADMAP
+  Phase 5 now spell out documentation, code quality, testing, logging,
+  containerization, version control and plan traceability. The ROADMAP list
+  was stale as well as bare — it had never picked up the containerization,
+  version-control or plan-traceability families, so Phase 5 verification was
+  pointing at four of the seven. Also glossed: the canonical `.gitattributes`
+  intro and the `git check-attr` failure note in the CTR section, and three
+  citations in `tools/README.md`.
+
 ### Fixed
 - **CTR-003's canonical `.gitattributes` was invalid git syntax and protected
   nothing.** The example printed `*.png *.jpg *.pdf *.ico   binary` on one
@@ -84,7 +101,8 @@ tags exist (per `STANDARDS.md` DOC-009 / VCS-003). Until then, by date.
   T/D/I/A verification methods) to seed the design dialogue.
 - `ROADMAP.md` — the six-phase process (Intake → Brainstorm → Design spec →
   Plans → Execution → Verification & close-out) with gates.
-- `STANDARDS.md` — day-0 standards families DOC / CODE / TST / LOG.
+- `STANDARDS.md` — day-0 standards families: documentation (DOC), code
+  quality (CODE), testing (TST) and logging (LOG).
 - `tools/gen_code_map.py` — stdlib-only code-map generator (DOC-007/008
   reference implementation) with adoption notes.
 - `examples/` — one filled New-Project sheet and one Feature sheet.

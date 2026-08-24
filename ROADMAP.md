@@ -138,8 +138,10 @@ are current.
 
 **Do:** walk the requirement tables (§4, §5) row by row and verify each
 *shall* by its declared method — Test, Demonstration, Inspection, or
-Analysis — including the day-0 standards cited in §7 (`STANDARDS.md`
-DOC/CODE/TST/LOG). Record the result against each ID. Document any *should*
+Analysis — including the day-0 standards cited in §7: documentation, code
+quality, testing, logging, containerization, version control and plan
+traceability (`STANDARDS.md` families DOC, CODE, TST, LOG, CTR, VCS, PLN).
+Record the result against each ID. Document any *should*
 deviations. Then integrate — the route (merge into the default branch with
 `--no-ff`, or open a pull request for review) is an explicit choice made with
 the engineer, never assumed (`STANDARDS.md` VCS-006) — tag the merge point if
