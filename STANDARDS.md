@@ -33,7 +33,7 @@ short statement of what it requires (DOC-010).
 | DOC-007 | Once the source tree has more than one package, the project shall maintain a **code map**: a top-level `docs/code_map.md` indexing every package and its role, and a per-package public-API section (signatures + docstring summaries) **auto-generated from the docstrings** into marker-delimited blocks of each package README. Docstrings are the single source; the map is derived, never hand-edited. | I |
 | DOC-008 | The code-map generator shall be enforced automatically: run on pre-commit to regenerate, and run in CI in check mode so that documentation drift fails the build. | D |
 | DOC-009 | Every ongoing project shall keep a changelog (e.g. a `CHANGELOG.md`) recording notable changes — features added, behavior changes, fixes — as they land, grouped under the version or tag they shipped in (VCS-003). It is updated in the same change set that makes the change, so the project's evolution is legible without reconstructing it from git history. | I |
-| DOC-010 | An identifier cited in documentation — a requirement (`REQ-F-003`), constraint (`CON-002`), interface, open question, day-0 standard (`PLN-001`), or plan/task number — shall be **intelligible where it is cited**: the sentence carrying it states, in at least a clause, what that identifier requires. A bare identifier is permitted only where the surrounding sentence already conveys its substance. This binds every artifact that cites IDs — design specs, implementation plans, READMEs, changelogs, verification records, commit-message bodies, and code comments or docstrings — with one exception: the requirement sheet's own §4–§8 tables, where the ID's row *is* its definition. | I |
+| DOC-010 | An identifier cited in documentation — a requirement (`REQ-F-003`), constraint (`CON-002`), interface, open question, day-0 standard (`PLN-001`), or plan/task number — shall be **intelligible where it is cited**: the sentence carrying it states, in at least a clause, what that identifier requires. A bare identifier is permitted only where the surrounding sentence already conveys its substance. This binds every artifact that cites IDs — design specs, implementation plans, READMEs, changelogs, verification records, commit-message bodies, and code comments or docstrings — with two exceptions. The requirement sheet's own §4–§8 tables, where the ID and its text share a row and the row *is* the definition; and a **coverage manifest** — a plan's requirements header, a traceability matrix, a verification record's ID column — which may list IDs bare provided the document's body states each of those requirements where it does the work. | I |
 
 A vendorable reference implementation of the derived code map and its CI
 enforcement (DOC-007/008) for Python lives in
@@ -79,10 +79,29 @@ BAD  "Deviations from REQ-N-002 and REQ-N-004 are documented below."
 Each BAD line is an instruction to go look something up, written by someone
 who already knew the answer.
 
-**The one exception** is the requirement sheet's own §4–§8 tables. There the
-ID and its text share a row — the row *is* the definition, and glossing the
-ID inside it would be circular. Everywhere else the rule holds, including the
-same sheet's §9 Acceptance Criteria and its §1–§3 prose.
+**Two exceptions.** The first is the requirement sheet's own §4–§8 tables.
+There the ID and its text share a row — the row *is* the definition, and
+glossing the ID inside it would be circular. The rule still holds elsewhere in
+the same sheet, including its §9 Acceptance Criteria and its §1–§3 prose.
+
+The second is a **coverage manifest**: a list whose whole purpose is to
+enumerate which requirements a document covers — a plan's `**Requirements:**`
+header, a traceability matrix, the ID column of a verification record. A
+manifest is an index into the document, not a claim about any requirement, and
+glossing it would duplicate the body it points at. So it may list IDs bare:
+
+```
+OK   **Requirements:** REQ-F-003, REQ-F-004, REQ-F-012, CON-005
+     ...provided the plan below says, where it does that work, that chapter
+     slots bind to a single procedure version (REQ-F-003), that rebinding
+     records the prior version (REQ-F-004), and so on.
+```
+
+**The manifest exception is void if the body never states them.** A plan whose
+only mention of `REQ-F-012` is in its header has not documented that
+requirement anywhere — it has listed a token and moved on, which is the exact
+failure DOC-010 exists to prevent. The manifest earns its shorthand by being
+redundant with the body, never by replacing it.
 
 **This is not a licence to pad.** Documentation stays factual and free of
 rhetorical filler (DOC-004): the gloss is the requirement said plainly, not a

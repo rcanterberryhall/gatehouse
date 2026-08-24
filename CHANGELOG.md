@@ -1,9 +1,11 @@
 # Changelog
 
-All notable changes to gatehouse. Newest first; grouped by version/tag once
-tags exist (per `STANDARDS.md` DOC-009 / VCS-003). Until then, by date.
+All notable changes to gatehouse. Newest first, grouped under the version or
+tag they shipped in — the changelog is updated in the same change set that
+makes the change (DOC-009), and each `v0.x` tag is a landmark for tracing a
+behavior back to when it entered (VCS-003).
 
-## [Unreleased]
+## [0.2] - 2026-08-23
 
 ### Added
 - **DOC-010 — a cited requirement ID carries its meaning** (`STANDARDS.md`):
@@ -13,8 +15,13 @@ tags exist (per `STANDARDS.md` DOC-009 / VCS-003). Until then, by date.
   sentence already conveys its substance. It binds design specs,
   implementation plans, READMEs, changelogs, verification records,
   commit-message bodies, and code comments or docstrings; the requirement
-  sheet's own §4–§8 tables are the sole exception, since there the ID and its
-  text share a row and the row *is* the definition. Prompted by what the
+  sheet's own §4–§8 tables are one exception, since there the ID and its text
+  share a row and the row *is* the definition; a **coverage manifest** — a
+  plan's requirements header, a traceability matrix, a verification record's
+  ID column — is the other, and may list IDs bare provided the body states
+  each of them where it does that work. The manifest exception is void if the
+  body never states them: a plan whose only mention of `REQ-F-012` is in its
+  header has listed a token, not documented a requirement. Prompted by what the
   alternative costs: `REQ-N-002` names a requirement without stating one, so
   every bare citation charges each reader a lookup — and charges an AI
   assistant a tool call plus context it may not have, where the cheap
@@ -36,6 +43,17 @@ tags exist (per `STANDARDS.md` DOC-009 / VCS-003). Until then, by date.
   and abandoned work was indistinguishable from finished work until it was.
   ROADMAP Phases 3/4/5 updated to keep and reconcile the ledger; intake §7
   STD-001 row now cites the full family list.
+- **Containerization standards family** (`STANDARDS.md` CTR-001…003): any
+  project shipping a container image commits a `.gitattributes` from its first
+  Dockerfile forcing LF on exec-critical files (`*.sh`, `Dockerfile`,
+  entrypoints) so a Windows checkout can't corrupt a shebang to `#!/bin/sh\r`
+  and kill the ENTRYPOINT with exit 255; vendored CRLF data/fixtures are
+  excluded with `-text`, and binary assets are marked `binary`. Includes a
+  canonical file and the re-materialize note for late adopters. Intake §7 note
+  updated to list containerization among the day-0 families.
+- **VCS-008** (`STANDARDS.md`): merged feature branches are retained as
+  history, not deleted — the branch ref is a permanent landmark of which
+  commits made up a feature.
 
 ### Changed
 - **Gatehouse's own bare ID citations glossed**, so the repo that publishes
@@ -65,19 +83,6 @@ tags exist (per `STANDARDS.md` DOC-009 / VCS-003). Until then, by date.
   documented and a `git check-attr` verification step. CTR-003's Verify column
   now says to run `check-attr` rather than read the file, since a file that
   looks correct is exactly how this passed inspection.
-
-### Added
-- **Containerization standards family** (`STANDARDS.md` CTR-001…003): any
-  project shipping a container image commits a `.gitattributes` from its first
-  Dockerfile forcing LF on exec-critical files (`*.sh`, `Dockerfile`,
-  entrypoints) so a Windows checkout can't corrupt a shebang to `#!/bin/sh\r`
-  and kill the ENTRYPOINT with exit 255; vendored CRLF data/fixtures are
-  excluded with `-text`, and binary assets are marked `binary`. Includes a
-  canonical file and the re-materialize note for late adopters. Intake §7 note
-  updated to list containerization among the day-0 families.
-- **VCS-008** (`STANDARDS.md`): merged feature branches are retained as
-  history, not deleted — the branch ref is a permanent landmark of which
-  commits made up a feature.
 
 ## [0.1] - 2026-07-05
 

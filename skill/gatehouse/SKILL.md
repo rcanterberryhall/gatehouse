@@ -76,8 +76,12 @@ a bare pointer the reader has to go resolve).
 - Write "the queue drains oldest-first (REQ-F-007)", not "per REQ-F-007".
 - A bare ID is fine only where the sentence already carries its substance —
   "plan checkboxes are ticked as each task's commit lands (PLN-001)".
-- The one exception: the requirement sheet's own §4–§8 tables, where the ID
-  and its text share a row and the row *is* the definition.
+- Two exceptions. The requirement sheet's own §4–§8 tables, where the ID and
+  its text share a row and the row *is* the definition; and a **coverage
+  manifest** — a plan's `**Requirements:**` header, a traceability matrix, a
+  verification record's ID column — which may list IDs bare *provided the
+  body states each of them where it does that work*. A plan whose only
+  mention of `REQ-F-012` is in its header has documented nothing.
 
 | Excuse | Reality |
 |---|---|
