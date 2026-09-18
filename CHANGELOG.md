@@ -5,6 +5,16 @@ tags exist (per `STANDARDS.md` DOC-009 / VCS-003). Until then, by date.
 
 ## [Unreleased]
 
+### Added
+- **`vault-template/`**: a project mental-map vault for brownfield controls code
+  (from the P1304 track switch SSC review). Four layers (generated reference,
+  orientation, registers, project), ID prefixes and status vocabulary, the
+  "document, do not decide" and "attribute every finding" rules, one
+  discrepancy register per project document, ladder figures between markers,
+  and the generator contract another platform has to meet. README plus a
+  ready-to-copy `vault/` skeleton with Obsidian templates and a starter
+  canvas.
+
 ### Fixed
 - **CTR-003's canonical `.gitattributes` was invalid git syntax and protected
   nothing.** The example printed `*.png *.jpg *.pdf *.ico   binary` on one
