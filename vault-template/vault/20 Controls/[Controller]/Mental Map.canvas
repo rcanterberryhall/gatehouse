@@ -1,0 +1,24 @@
+{
+  "nodes": [
+    {"id":"g1","type":"group","x":-40,"y":-40,"width":1080,"height":220,"label":"Standard task: scan order"},
+    {"id":"n1","type":"text","x":0,"y":0,"width":240,"height":140,"text":"**TaskBegin**\nbuffer inputs, map consumed data, power-up"},
+    {"id":"n2","type":"text","x":280,"y":0,"width":240,"height":140,"text":"**Machine programs**\nsequences, drive coordinator, operator interface"},
+    {"id":"n3","type":"text","x":560,"y":0,"width":240,"height":140,"text":"**Monitoring**\nI/O health, alarms"},
+    {"id":"n4","type":"text","x":840,"y":0,"width":160,"height":140,"text":"**TaskEnd**\nmap produced data, buffer outputs"},
+    {"id":"g2","type":"group","x":-40,"y":260,"width":1080,"height":220,"label":"Safety task: scan order"},
+    {"id":"s1","type":"text","x":0,"y":300,"width":240,"height":140,"text":"**TaskBegin_S**\nmap consumed safety data"},
+    {"id":"s2","type":"text","x":280,"y":300,"width":240,"height":140,"text":"**Safety programs**\nmodes, reset, machine safety, sequencer"},
+    {"id":"s3","type":"text","x":560,"y":300,"width":240,"height":140,"text":"**SystemResponse_S**\nstop requests to stop states"},
+    {"id":"s4","type":"text","x":840,"y":300,"width":160,"height":140,"text":"**TaskEnd_S**\nsafety outputs, produced data"},
+    {"id":"x1","type":"text","x":0,"y":560,"width":1000,"height":80,"text":"Replace these boxes with one card per program, then add file nodes for the orientation notes and arrows for the global interface structures that cross between them. The canvas is the picture of the mental model; keep it to one screen."}
+  ],
+  "edges": [
+    {"id":"e1","fromNode":"n1","toNode":"n2","fromSide":"right","toSide":"left"},
+    {"id":"e2","fromNode":"n2","toNode":"n3","fromSide":"right","toSide":"left"},
+    {"id":"e3","fromNode":"n3","toNode":"n4","fromSide":"right","toSide":"left"},
+    {"id":"e4","fromNode":"s1","toNode":"s2","fromSide":"right","toSide":"left"},
+    {"id":"e5","fromNode":"s2","toNode":"s3","fromSide":"right","toSide":"left"},
+    {"id":"e6","fromNode":"s3","toNode":"s4","fromSide":"right","toSide":"left"},
+    {"id":"e7","fromNode":"n1","toNode":"s1","fromSide":"bottom","toSide":"top","label":"safety tag map"}
+  ]
+}

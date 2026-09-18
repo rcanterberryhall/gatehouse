@@ -20,6 +20,7 @@ verification, with the engineer at every gate.
 | [`examples/`](examples/) | Filled-out sheets — one New Project, one Feature. |
 | [`tools/`](tools/) | Reference implementation of the code-map generator (Python, stdlib-only) to vendor into new projects, plus a theoretical C++ mapping. |
 | [`skill/`](skill/) | Optional Claude Code skill: auto-finds the requirements sheet at project start and close-out, and holds the Phase-5 verification gate. |
+| [`vault-template/`](vault-template/) | An Obsidian vault layout for reviewing controls code you did not write: generated reference layer, orientation notes read in order, registers (findings, bugs, per-document discrepancies, baseline comparison, revision history, test map) and the conventions that keep them honest. |
 
 ## Quickstart
 
