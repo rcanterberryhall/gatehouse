@@ -1,9 +1,76 @@
 # Changelog
 
-All notable changes to gatehouse. Newest first; grouped by version/tag once
-tags exist (per `STANDARDS.md` DOC-009 / VCS-003). Until then, by date.
+All notable changes to gatehouse. Newest first, grouped under the version or
+tag they shipped in — the changelog is updated in the same change set that
+makes the change (DOC-009), and each `v0.x` tag is a landmark for tracing a
+behavior back to when it entered (VCS-003).
 
-## [Unreleased]
+## [0.2] - 2026-08-23
+
+### Added
+- **DOC-010 — a cited requirement ID carries its meaning** (`STANDARDS.md`):
+  an identifier cited in documentation shall be intelligible where it is
+  cited — the sentence carrying it states, in at least a clause, what that
+  identifier requires. A bare ID is permitted only where the surrounding
+  sentence already conveys its substance. It binds design specs,
+  implementation plans, READMEs, changelogs, verification records,
+  commit-message bodies, and code comments or docstrings; the requirement
+  sheet's own §4–§8 tables are one exception, since there the ID and its text
+  share a row and the row *is* the definition; a **coverage manifest** — a
+  plan's requirements header, a traceability matrix, a verification record's
+  ID column — is the other, and may list IDs bare provided the body states
+  each of them where it does that work. The manifest exception is void if the
+  body never states them: a plan whose only mention of `REQ-F-012` is in its
+  header has listed a token, not documented a requirement. Prompted by what the
+  alternative costs: `REQ-N-002` names a requirement without stating one, so
+  every bare citation charges each reader a lookup — and charges an AI
+  assistant a tool call plus context it may not have, where the cheap
+  alternative is guessing about a *shall*. Propagated to the intake sheet's
+  *Note to the design assistant* (the line that had been teaching "cite
+  requirement IDs" without teaching the gloss), §7 and §9; ROADMAP Phases 2,
+  3 and 5; the README; and the gatehouse skill, so the rule applies while
+  documents are being drafted and not only at Phase-5 inspection.
+- **Plan execution & traceability family** (`STANDARDS.md` PLN-001…004):
+  implementation-plan checkboxes are the execution ledger and shall be ticked
+  as tasks complete — in the same change set where the plan lives in the repo,
+  immediately alongside the commit where it does not. Whole tasks only (a
+  partial task stays fully unticked, PLN-002); dropped or superseded tasks are
+  annotated with the decision so an unticked box means *not done and not yet
+  decided* (PLN-003); and the ledger is reconciled at Phase 5 before a sheet is
+  marked *Implemented* (PLN-004). Prompted by an audit of 230 plan files across
+  11 apps in which 10,403 checkboxes had been left almost entirely unticked
+  despite the work having shipped — the record had to be rebuilt from commits,
+  and abandoned work was indistinguishable from finished work until it was.
+  ROADMAP Phases 3/4/5 updated to keep and reconcile the ledger; intake §7
+  STD-001 row now cites the full family list.
+- **Containerization standards family** (`STANDARDS.md` CTR-001…003): any
+  project shipping a container image commits a `.gitattributes` from its first
+  Dockerfile forcing LF on exec-critical files (`*.sh`, `Dockerfile`,
+  entrypoints) so a Windows checkout can't corrupt a shebang to `#!/bin/sh\r`
+  and kill the ENTRYPOINT with exit 255; vendored CRLF data/fixtures are
+  excluded with `-text`, and binary assets are marked `binary`. Includes a
+  canonical file and the re-materialize note for late adopters. Intake §7 note
+  updated to list containerization among the day-0 families.
+- **VCS-008** (`STANDARDS.md`): merged feature branches are retained as
+  history, not deleted — the branch ref is a permanent landmark of which
+  commits made up a feature.
+
+### Changed
+- **Gatehouse's own bare ID citations glossed**, so the repo that publishes
+  DOC-010 — a cited identifier states what it requires — complies with it.
+  Every offender was one of two shapes. *Enumerated ID lists*:
+  `STANDARDS.md`'s "the first implementation plan establishes DOC-001,
+  CODE-001, CODE-003, TST-001, and LOG-001" now says what each one
+  establishes (README, type hints in CI, pinned format/lint gate, test runner
+  in CI, structured logging). *Family shorthand*: `DOC/CODE/TST/LOG/CTR/VCS/PLN`
+  in the intake sheet's §7 STD-001 row and `DOC/CODE/TST/LOG` in ROADMAP
+  Phase 5 now spell out documentation, code quality, testing, logging,
+  containerization, version control and plan traceability. The ROADMAP list
+  was stale as well as bare — it had never picked up the containerization,
+  version-control or plan-traceability families, so Phase 5 verification was
+  pointing at four of the seven. Also glossed: the canonical `.gitattributes`
+  intro and the `git check-attr` failure note in the CTR section, and three
+  citations in `tools/README.md`.
 
 ### Added
 - **`vault-template/`**: a project mental-map vault for brownfield controls code
@@ -27,19 +94,6 @@ tags exist (per `STANDARDS.md` DOC-009 / VCS-003). Until then, by date.
   now says to run `check-attr` rather than read the file, since a file that
   looks correct is exactly how this passed inspection.
 
-### Added
-- **Containerization standards family** (`STANDARDS.md` CTR-001…003): any
-  project shipping a container image commits a `.gitattributes` from its first
-  Dockerfile forcing LF on exec-critical files (`*.sh`, `Dockerfile`,
-  entrypoints) so a Windows checkout can't corrupt a shebang to `#!/bin/sh\r`
-  and kill the ENTRYPOINT with exit 255; vendored CRLF data/fixtures are
-  excluded with `-text`, and binary assets are marked `binary`. Includes a
-  canonical file and the re-materialize note for late adopters. Intake §7 note
-  updated to list containerization among the day-0 families.
-- **VCS-008** (`STANDARDS.md`): merged feature branches are retained as
-  history, not deleted — the branch ref is a permanent landmark of which
-  commits made up a feature.
-
 ## [0.1] - 2026-07-05
 
 ### Added
@@ -62,7 +116,8 @@ tags exist (per `STANDARDS.md` DOC-009 / VCS-003). Until then, by date.
   T/D/I/A verification methods) to seed the design dialogue.
 - `ROADMAP.md` — the six-phase process (Intake → Brainstorm → Design spec →
   Plans → Execution → Verification & close-out) with gates.
-- `STANDARDS.md` — day-0 standards families DOC / CODE / TST / LOG.
+- `STANDARDS.md` — day-0 standards families: documentation (DOC), code
+  quality (CODE), testing (TST) and logging (LOG).
 - `tools/gen_code_map.py` — stdlib-only code-map generator (DOC-007/008
   reference implementation) with adoption notes.
 - `examples/` — one filled New-Project sheet and one Feature sheet.

@@ -1,7 +1,9 @@
 # tools
 
-Reference implementations for the self-documenting-structure standards
-(`STANDARDS.md` DOC-006..008).
+Reference implementations for the self-documenting-structure standards: a
+docstring and a hand-written README on every package (`STANDARDS.md`
+DOC-006), a code map derived from those docstrings rather than hand-edited
+(DOC-007), and CI enforcement so it cannot drift from the code (DOC-008).
 
 ## `gen_code_map.py` — Python (working, tested)
 
@@ -71,7 +73,8 @@ marker pair — the script refuses to guess where a block belongs).
    `docs/code_map.md`.
 3. Fill in the `_TODO_`s by hand (purpose, key concepts, relations,
    pitfalls). This is the half only a human/designer knows.
-4. Wire the enforcement (DOC-008):
+4. Wire the enforcement — regenerate on pre-commit, check in CI so
+   documentation drift fails the build (DOC-008):
 
    `.pre-commit-config.yaml`:
 
@@ -185,8 +188,8 @@ Two properties make .NET the easy case:
    the marker-block markdown, run after build.
 2. **Docstring enforcement is native.** Compiler warning **CS1591** fires
    on any undocumented public member; with `<TreatWarningsAsErrors>`, the
-   equivalent of DOC-002 is enforced by compilation itself — no custom
-   check required.
+   equivalent of DOC-002 — a docstring on every public member — is enforced
+   by compilation itself, with no custom check required.
 
 Illustrative source:
 

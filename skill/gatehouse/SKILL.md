@@ -45,3 +45,47 @@ to a passing unit-test suite.**
 | "Tests are green — wrap it up" | The suite cannot verify D/I rows. The walk takes minutes. |
 | "The user didn't mention a sheet" | Users never re-mention it at close-out. Finding it is your job. |
 | "I'll draft a fresh requirements sheet" | Check the design-docs location first — a duplicate discards the engineer's recorded answers. |
+
+## Plan ledger (Phase 4 continuous, Phase 5 gate)
+
+Tick a plan's task boxes **as you execute it** — when the task's commit
+lands, not in a sweep at the end (gatehouse `STANDARDS.md` PLN-001…003).
+Whole tasks only: a half-done task stays fully unticked, and a task dropped
+or superseded mid-plan gets annotated with that decision. Where plans live
+outside the repository the tick is a separate deliberate edit, which is
+exactly where the ledger rots if deferred.
+
+At close-out, reconcile it (PLN-004): every unticked task is either finished
+now or written up as a documented deviation. Plans are not closed with
+unexplained gaps.
+
+| Excuse | Reality |
+|---|---|
+| "I'll tick them all at the end" | The end never comes, and by then you are reconstructing a record instead of keeping one. |
+| "The plan file isn't in the commit" | That is the reason it gets skipped, not a reason it may be. Tick it alongside the commit. |
+| "Most of the task is done — tick it" | PLN-002: partial stays unticked. A half-done task that looks finished is worse than one that looks untouched. |
+
+## Citing requirement IDs — say what they mean (every phase)
+
+Every document you write that cites an identifier — design spec, plan,
+README, changelog, verification record, commit message, code comment —
+states what that identifier requires **in the same sentence** (gatehouse
+`STANDARDS.md` DOC-010: a cited ID is intelligible where it is cited, never
+a bare pointer the reader has to go resolve).
+
+- Write "the queue drains oldest-first (REQ-F-007)", not "per REQ-F-007".
+- A bare ID is fine only where the sentence already carries its substance —
+  "plan checkboxes are ticked as each task's commit lands (PLN-001)".
+- Two exceptions. The requirement sheet's own §4–§8 tables, where the ID and
+  its text share a row and the row *is* the definition; and a **coverage
+  manifest** — a plan's `**Requirements:**` header, a traceability matrix, a
+  verification record's ID column — which may list IDs bare *provided the
+  body states each of them where it does that work*. A plan whose only
+  mention of `REQ-F-012` is in its header has documented nothing.
+
+| Excuse | Reality |
+|---|---|
+| "The ID is right there in the sheet" | Not for the reader of *this* document, who is in a plan, a log, or a diff. The lookup costs them more than the clause costs you. |
+| "I'd just be repeating myself" | You state the requirement once per document, not once per project. That is what lets each document stand alone. |
+| "It's only a commit message" | Commit messages are read years later by someone with no sheet and no session context. That reader is who DOC-010 exists for. |
+| "I know what it means" | You are not the reader it fails. You had the sheet in context; the next person has a bare five-character token. |
