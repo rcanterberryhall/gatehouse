@@ -131,7 +131,8 @@ def _functions_of(
 def collect(root: Path, tree: str = "", min_tokens: int = MIN_TOKENS) -> list[Function]:
     """Read every function and method under a source tree.
 
-    A file that cannot be read or parsed is skipped with a warning. A
+    A file that cannot be read, parsed or walked is skipped with a warning;
+    a byte-order mark is accepted. A
     function whose body has fewer than ``min_tokens`` words is left out, so
     getters and thin wrappers do not fill the report. Special methods such
     as ``__init__`` are left out: their docstrings and shapes resemble each
@@ -150,15 +151,26 @@ def collect(root: Path, tree: str = "", min_tokens: int = MIN_TOKENS) -> list[Fu
     label = tree or root.resolve().name
     found: list[Function] = []
     for path in _source_files(root):
-        try:
-            module = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-        except (SyntaxError, UnicodeDecodeError, OSError, ValueError) as error:
-            _warn(f"skipped {path}: {error}")
-            continue
         relative = path.relative_to(root).with_suffix("")
         parts = [part for part in relative.parts if part != "__init__"]
         prefix = ".".join(parts) or label
-        found.extend(_functions_of(module, prefix, path, label, min_tokens))
+        try:
+            source = path.read_text(encoding="utf-8-sig")
+            module = ast.parse(source, filename=str(path))
+            functions = _functions_of(module, prefix, path, label, min_tokens)
+        except (
+            SyntaxError,
+            UnicodeDecodeError,
+            OSError,
+            ValueError,
+            RecursionError,
+            MemoryError,
+        ) as error:
+            # RecursionError and MemoryError come from source nested too
+            # deeply to parse or to walk; their messages can be empty.
+            _warn(f"skipped {path}: {error or type(error).__name__}")
+            continue
+        found.extend(functions)
     return found
 
 

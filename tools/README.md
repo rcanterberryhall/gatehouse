@@ -67,7 +67,16 @@ file until that is complete.
 
 Exit codes: `0` clean/regenerated, `1` drift detected by `--check`, `2`
 configuration error (missing README without `--init`, or a damaged/missing
-marker pair — the script refuses to guess where a block belongs).
+marker pair — the script refuses to guess where a block belongs) or a file
+that cannot be used: a source file that does not decode, parse or render, a
+README or code map that is not UTF-8, or a path that cannot be written. The
+message names the file.
+
+Source files are decoded as Python decodes them: UTF-8 unless the file
+carries an encoding declaration. READMEs and the code map are read and
+written as UTF-8 on every platform. A README written by an earlier version
+on Windows is in the system encoding wherever it holds a non-ASCII character
+and is refused until it is re-saved as UTF-8.
 
 ### Adopting it in a new project
 
@@ -300,8 +309,10 @@ exits 2. Committing the corpus then exposed a second: the duplicate finder's
   with the payload as a package README. An exception escaping the tool fails
   the check.
 - **Budget.** 200 generated payloads per test and 5 seconds per payload,
-  about ten seconds in all. A payload that takes longer than 5 seconds is
-  reported as a failure, which is how a hang is caught.
+  about twelve seconds in all. A payload that returns after more than 5
+  seconds is reported as a failure. One that never returns is not seen by
+  Hypothesis, which measures a call only once it ends; the CI job's
+  `timeout-minutes` cuts that run off and fails the build.
 - **Corpus.** Every file in `fuzz_corpus/` is replayed through every check
   on every run, before anything is generated. The files end in `.bin`, not
   `.py`, so that linters and the tools themselves do not try to read them,
@@ -318,7 +329,8 @@ exits 2. Committing the corpus then exposed a second: the duplicate finder's
    documents, and one `@given` test per check. Build the payload strategy
    from valid examples of the project's own input format as well as from
    raw bytes; raw bytes alone rarely get past the first validation.
-4. Add the CI step. A failure fails the build (TST-004).
+4. Add the CI step, in a job with a time limit so that an input that hangs
+   also fails the build (TST-004).
 5. When a run fails, save the printed payload as a file in the corpus
    directory under a name that describes it, and commit it with the fix
    (TST-005).

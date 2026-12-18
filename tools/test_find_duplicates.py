@@ -475,6 +475,13 @@ class CommandTest(TreeCase):
         self.assertNotIn("Traceback", errors)
 
 
+class ByteOrderMarkTest(TreeCase):
+    def test_a_file_with_a_byte_order_mark_is_read(self) -> None:
+        (self.root / "alpha.py").write_bytes(b"\xef\xbb\xbf" + ALPHA.encode("utf-8"))
+        names = {function.name for function in fd.collect(self.root)}
+        self.assertIn("alpha.parse", names)
+
+
 @unittest.skipUnless(shutil.which("git"), "git is not installed")
 class ChangedTest(TreeCase):
     def git(self, *arguments: str) -> None:

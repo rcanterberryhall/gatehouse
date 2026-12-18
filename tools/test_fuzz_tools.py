@@ -246,7 +246,7 @@ class Corpus(unittest.TestCase):
     """Every kept input through every check."""
 
     def test_corpus_is_present(self) -> None:
-        self.assertGreaterEqual(len(corpus()), 5)
+        self.assertGreaterEqual(len(corpus()), 11)
 
     def test_corpus_replays(self) -> None:
         for path in corpus():

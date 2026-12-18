@@ -214,7 +214,9 @@ across thousands of inputs instead of by reading the code.
 **It is a gate.** The fuzz test runs in CI on every pull request and merge
 with a stated budget — a number of examples or a length of time — and a
 failure fails the build (TST-004). The budget is the project's to choose and
-is sized to keep the build fast.
+is sized to keep the build fast. The CI job carries a time limit as well: a
+per-input deadline measured by the fuzzing engine sees a slow input but not
+one that never returns.
 
 **A failure is reproducible and stays found.** The run prints the input it
 failed on. That input is committed to a regression corpus in the repository

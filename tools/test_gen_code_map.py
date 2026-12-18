@@ -134,6 +134,31 @@ class GenCodeMapTest(unittest.TestCase):
         )
         self.assertEqual(run([], self.root), 2)
 
+    def test_readme_that_is_not_utf8_exits_2_and_says_how_to_fix_it(self) -> None:
+        """A README in another encoding exits 2 and asks for UTF-8."""
+        run(["--init"], self.root)
+        readme = self.root / "src/acme/alpha/README.md"
+        readme.write_bytes(readme.read_bytes().replace(b"\xe2\x80\x94", b"\x97"))
+        errors = io.StringIO()
+        with contextlib.redirect_stderr(errors):
+            code = gcm.main(["--src-root", "src/acme", "--check"], repo_root=self.root)
+        self.assertEqual(code, 2)
+        self.assertIn("re-save it as UTF-8", errors.getvalue())
+
+    def test_readme_that_is_a_directory_exits_2(self) -> None:
+        """A directory where a README belongs exits 2 rather than crashing."""
+        (self.root / "src/acme/alpha/README.md").mkdir()
+        self.assertEqual(run(["--init"], self.root), 2)
+
+    def test_source_with_a_coding_declaration_is_read(self) -> None:
+        """A module declaring latin-1 is decoded as it declares."""
+        (self.root / "src/acme/alpha/latin.py").write_bytes(
+            b'# -*- coding: latin-1 -*-\n"""Caf\xe9 module."""\n'
+        )
+        self.assertEqual(run(["--init"], self.root), 0)
+        readme = (self.root / "src/acme/alpha/README.md").read_text(encoding="utf-8")
+        self.assertIn("Caf\u00e9 module.", readme)
+
     def test_unparsable_module_exits_2(self) -> None:
         """A module that does not parse exits 2 and names the file."""
         (self.root / "src/acme/alpha/broken.py").write_text("def (\n", encoding="utf-8")

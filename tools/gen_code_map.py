@@ -26,6 +26,7 @@ import ast
 import difflib
 import os
 import sys
+import tokenize
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -35,13 +36,16 @@ class SourceError(RuntimeError):
 
 
 def _parse(path: Path) -> ast.Module:
-    """Read ``path`` as UTF-8 Python source and parse it.
+    """Read ``path`` as Python source and parse it.
 
-    A byte-order mark is accepted. Raises ``SourceError`` naming the file and
-    the reason if it cannot be read, decoded or parsed.
+    The file is decoded as Python itself would decode it: UTF-8 unless it
+    carries an encoding declaration, with a byte-order mark accepted. Raises
+    ``SourceError`` naming the file and the reason if it cannot be read,
+    decoded or parsed.
     """
     try:
-        return ast.parse(path.read_text(encoding="utf-8-sig"), filename=str(path))
+        with tokenize.open(path) as handle:
+            return ast.parse(handle.read(), filename=str(path))
     except (
         SyntaxError,
         UnicodeDecodeError,
@@ -57,8 +61,22 @@ def _read(path: Path) -> str:
     """Read ``path`` as UTF-8 text; raise ``SourceError`` if it is not."""
     try:
         return path.read_text(encoding="utf-8")
-    except (UnicodeDecodeError, OSError) as exc:
-        raise SourceError(f"{path}: cannot be read as UTF-8 text: {exc}") from exc
+    except UnicodeDecodeError as exc:
+        raise SourceError(
+            f"{path}: is not UTF-8 text; re-save it as UTF-8 "
+            f"(earlier versions wrote the system encoding on Windows): {exc}"
+        ) from exc
+    except OSError as exc:
+        raise SourceError(f"{path}: cannot be read: {exc}") from exc
+
+
+def _write(path: Path, text: str) -> None:
+    """Write ``text`` to ``path`` as UTF-8; raise ``SourceError`` if it fails."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    except (OSError, UnicodeEncodeError) as exc:
+        raise SourceError(f"{path}: cannot be written: {exc}") from exc
 
 
 def discover_subpackages(root: Path) -> list[Path]:
@@ -615,6 +633,13 @@ def _run(argv: list[str] | None, repo_root: Path | None) -> int:
         except MarkerError as exc:
             print(f"❌ {readme.relative_to(repo_root)}: {exc}", file=sys.stderr)
             return 2
+        except (RecursionError, MemoryError, ValueError) as exc:
+            # A file that parses can still defeat rendering: an expression
+            # nested too deeply to print back, an integer too long to format.
+            reason = str(exc) or type(exc).__name__
+            raise SourceError(
+                f"{pkg_dir}: a source file cannot be rendered: {reason}"
+            ) from exc
 
     # Top-level code map.
     readme_link_prefix = os.path.relpath(src_root, docs_dir)
@@ -669,9 +694,8 @@ def _run(argv: list[str] | None, repo_root: Path | None) -> int:
         return 0
 
     for path, want in desired.items():
-        path.parent.mkdir(parents=True, exist_ok=True)
         if not path.is_file() or _read(path) != want:
-            path.write_text(want, encoding="utf-8")
+            _write(path, want)
     return 0
 
 
