@@ -5,6 +5,25 @@ tag they shipped in — the changelog is updated in the same change set that
 makes the change (DOC-009), and each `v0.x` tag is a landmark for tracing a
 behavior back to when it entered (VCS-003).
 
+## [0.4] - 2026-12-18
+
+### Added
+- **TST-004 — code that reads outside input is fuzz tested in CI**
+  (`STANDARDS.md`): every entry point that reads a file, a network payload,
+  user-entered text or another program's output has a fuzz test that CI runs
+  on every pull request and merge with a stated budget. A crash, an unhandled
+  exception, a hang past a stated timeout or a memory-safety report fails the
+  build; an input the code rejects with its own error is a pass. A project
+  with no such entry point says so in its verification record.
+- **TST-005 — a failing fuzz input is kept** (`STANDARDS.md`): every input a
+  fuzz test fails on is committed as a regression case with the fix and
+  replayed on every later run.
+- **TST-006 — a longer scheduled fuzz run** (`STANDARDS.md`): a project
+  should also run its fuzz tests on a schedule with a far larger budget than
+  the pull-request run. All three are placed in the process: the fuzz test
+  among the first plan's day-0 essentials in ROADMAP Phase 4, the entry-point
+  check in Phase 5 and in the skill's guidance.
+
 ## [0.3] - 2026-12-18
 
 ### Added

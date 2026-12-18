@@ -179,6 +179,63 @@ An AI assistant asks it as a tool call before adding a helper.
 | TST-001 | Every project shall have a test runner and CI executing it from the first PR/merge. A failing test fails the build. | D |
 | TST-002 | Pure logic (parsers, validation rules, calculations, state machines) should be developed test-first; it is the code that is cheapest to test and most expensive to debug in place. | I |
 | TST-003 | New features shall land with unit tests for their logic; bug fixes shall land with a test that reproduces the bug. | I |
+| TST-004 | Every entry point that reads input from outside the program (a file, a network payload, user-entered text, another program's output) shall have a fuzz test that CI runs on every pull request and merge, for a stated time or example budget. A crash, an unhandled exception, a hang past a stated timeout, or a memory-safety report where the language has such a checker fails the build. A project with no such entry point states that in its verification record. | D |
+| TST-005 | Every input on which a fuzz test fails shall be committed as a regression case in the same change set as the fix, and replayed on every later run. | I |
+| TST-006 | A project should also run its fuzz tests on a schedule with a budget far larger than the pull-request run, since the pull-request budget is sized to keep the build fast. | I |
+
+A worked example for Python lives in
+[`tools/test_fuzz_tools.py`](tools/test_fuzz_tools.py), which fuzzes the two
+tools shipped here, with adoption steps in
+[`tools/README.md`](tools/README.md).
+
+### Fuzz testing — TST-004, TST-005, TST-006
+
+A unit test exercises the inputs its author thought of. The inputs that
+break a program are mostly the ones nobody thought of: a file cut off half
+way, bytes in the wrong encoding, a field nested a thousand levels deep.
+Fuzz testing generates large numbers of random, malformed and unexpected
+inputs, feeds them to the program, and watches for a crash, a hang, a memory
+fault or a security failure.
+
+**What is fuzzed.** An *entry point* is any function through which input the
+program does not control arrives: a parser, a file importer, a request
+handler, a command line that is given paths. A file on disk counts — the
+program did not write it and cannot vouch for it. Code that only ever
+receives values the program itself produced is not an entry point and needs
+no fuzz test.
+
+**What counts as failure.** An input the code rejects with its own error — a
+message naming the file, a 400 response, a non-zero exit — is a pass:
+rejecting bad input is correct behaviour. A traceback, a crash, a hang past
+the stated timeout, or a memory-safety report is a failure. This is the rule
+that errors are handled at system boundaries (CODE-002), checked by machine
+across thousands of inputs instead of by reading the code.
+
+**It is a gate.** The fuzz test runs in CI on every pull request and merge
+with a stated budget — a number of examples or a length of time — and a
+failure fails the build (TST-004). The budget is the project's to choose and
+is sized to keep the build fast.
+
+**A failure is reproducible and stays found.** The run prints the input it
+failed on. That input is committed to a regression corpus in the repository
+together with the fix, and every later run replays the whole corpus before
+generating anything new (TST-005) — the same discipline as a bug fix landing
+with a test that reproduces the bug (TST-003). The corpus is marked `-text`
+in `.gitattributes` so no line-ending policy rewrites its bytes (CTR-002).
+
+**Longer runs find more (TST-006).** A few hundred examples per pull request
+catch the shallow faults. A scheduled run with a budget of minutes or hours
+reaches the ones that need many steps to construct, without slowing any
+merge.
+
+**Python reference.** Hypothesis, pinned to an exact version, runs inside
+the existing test runner and shrinks a failing input to a small one. Atheris
+is the choice where a native extension needs coverage-guided fuzzing.
+
+**Verification.** TST-004 is verified by Demonstration: an input that breaks
+an entry point is planted and the build is shown to fail, the same way a
+lint violation is shown to fail the build (CODE-003). A fuzz step that has
+never been seen to fail has not been shown to work.
 
 ## Logging & observability — LOG
 
@@ -313,7 +370,8 @@ as an audit afterwards.
    essentials before any feature work — a README covering what/run/test/config
    (DOC-001), type hints with a type checker in CI (CODE-001), a
    version-pinned formatter and linter gate (CODE-003), a test runner in CI
-   (TST-001), and structured logging (LOG-001).
+   (TST-001), a fuzz test in CI for each entry point that reads outside
+   input (TST-004), and structured logging (LOG-001).
 3. **Phase 4** (ROADMAP.md): PLN-001…003 run continuously through
    execution — the plan is ticked as it is executed, not after.
 4. **Phase 4**: before a new function is written, the existing functions
@@ -325,5 +383,7 @@ as an audit afterwards.
 6. **Phase 5**: these IDs are verified alongside the sheet's own
    requirements, by the method listed; the functions the plan added or
    changed are compared with the existing ones and every reported pair is
-   merged or recorded as deliberate (CODE-005); and the plan ledger is
+   merged or recorded as deliberate (CODE-005); each entry point that reads
+   outside input is confirmed to have its fuzz test, or the record states
+   the project has none (TST-004); and the plan ledger is
    reconciled (PLN-004) before the sheet is marked *Implemented*.
