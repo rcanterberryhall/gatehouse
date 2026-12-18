@@ -1,0 +1,3 @@
+# Fuzz regression inputs are kept byte for byte: no line-ending policy may
+# rewrite them (STANDARDS.md CTR-002).
+tools/fuzz_corpus/** -text

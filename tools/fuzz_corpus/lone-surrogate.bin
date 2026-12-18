@@ -1,0 +1,6 @@
+"""Doc \ud800 lone."""
+
+
+def f():
+    """Do \ud800."""
+    return 1

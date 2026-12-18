@@ -111,7 +111,8 @@ one branch per feature, never committing to the default branch directly
 (`STANDARDS.md` VCS). The first
 plan establishes the day-0 essentials per `STANDARDS.md` — README,
 docstrings and type hints with a type checker in CI, a version-pinned
-formatter/linter in CI, unit tests with CI, structured logging, and the
+formatter/linter in CI, unit tests with CI, fuzz tests in CI for code that
+reads outside input, structured logging, and the
 self-documenting structure (per-package READMEs + auto-generated code map,
 enforced in CI) — these are never bolted on later. Findings that
 invalidate a plan flow back into the plan (pre-v0) or the issue tracker
@@ -166,6 +167,12 @@ compared by docstring and by body with the rest of the codebase
 report lists is merged or written into the verification record as
 deliberate, with the reason. The report never fails a build; an unread
 report is the failure.
+
+Confirm the fuzz tests (`STANDARDS.md` TST-004): every entry point that
+reads input from outside the program — a file, a network payload, user text
+— has a fuzz test that CI runs and that fails the build on a crash, and the
+verification record lists those entry points, or states that the project has
+none.
 
 **Artifact:** verification record (a checked-off copy of the requirement
 tables is enough), including the disposition of each reported duplicate

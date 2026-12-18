@@ -475,6 +475,13 @@ class CommandTest(TreeCase):
         self.assertNotIn("Traceback", errors)
 
 
+class ByteOrderMarkTest(TreeCase):
+    def test_a_file_with_a_byte_order_mark_is_read(self) -> None:
+        (self.root / "alpha.py").write_bytes(b"\xef\xbb\xbf" + ALPHA.encode("utf-8"))
+        names = {function.name for function in fd.collect(self.root)}
+        self.assertIn("alpha.parse", names)
+
+
 @unittest.skipUnless(shutil.which("git"), "git is not installed")
 class ChangedTest(TreeCase):
     def git(self, *arguments: str) -> None:
@@ -509,6 +516,13 @@ class ChangedTest(TreeCase):
 
     def test_changed_names_from_a_git_range(self) -> None:
         names = fd.changed_names(self.root, "HEAD~1..HEAD", fd.collect(self.root))
+        self.assertEqual(names, {"src:beta.tally"})
+
+    def test_changed_survives_a_diff_that_is_not_utf8(self) -> None:
+        (self.root / "legacy.txt").write_bytes(b"caf\xe9 \xff\xfe\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "third")
+        names = fd.changed_names(self.root, "HEAD~2..HEAD", fd.collect(self.root))
         self.assertEqual(names, {"src:beta.tally"})
 
     def test_report_changed_lists_only_pairs_touching_the_change(self) -> None:

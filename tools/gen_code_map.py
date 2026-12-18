@@ -26,8 +26,57 @@ import ast
 import difflib
 import os
 import sys
+import tokenize
 from dataclasses import dataclass, field
 from pathlib import Path
+
+
+class SourceError(RuntimeError):
+    """Raised when a source or README file cannot be read as UTF-8 or parsed."""
+
+
+def _parse(path: Path) -> ast.Module:
+    """Read ``path`` as Python source and parse it.
+
+    The file is decoded as Python itself would decode it: UTF-8 unless it
+    carries an encoding declaration, with a byte-order mark accepted. Raises
+    ``SourceError`` naming the file and the reason if it cannot be read,
+    decoded or parsed.
+    """
+    try:
+        with tokenize.open(path) as handle:
+            return ast.parse(handle.read(), filename=str(path))
+    except (
+        SyntaxError,
+        UnicodeDecodeError,
+        ValueError,
+        RecursionError,
+        MemoryError,
+        OSError,
+    ) as exc:
+        raise SourceError(f"{path}: cannot be parsed: {exc}") from exc
+
+
+def _read(path: Path) -> str:
+    """Read ``path`` as UTF-8 text; raise ``SourceError`` if it is not."""
+    try:
+        return path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise SourceError(
+            f"{path}: is not UTF-8 text; re-save it as UTF-8 "
+            f"(earlier versions wrote the system encoding on Windows): {exc}"
+        ) from exc
+    except OSError as exc:
+        raise SourceError(f"{path}: cannot be read: {exc}") from exc
+
+
+def _write(path: Path, text: str) -> None:
+    """Write ``text`` to ``path`` as UTF-8; raise ``SourceError`` if it fails."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    except (OSError, UnicodeEncodeError) as exc:
+        raise SourceError(f"{path}: cannot be written: {exc}") from exc
 
 
 def discover_subpackages(root: Path) -> list[Path]:
@@ -55,7 +104,7 @@ def read_dunder_all(init_path: Path) -> list[str] | None:
     Returns ``None`` if no ``__all__`` assignment is present. Returns an empty
     list if ``__all__ = []`` or ``__all__ = ()`` is set.
     """
-    tree = ast.parse(init_path.read_text())
+    tree = _parse(init_path)
     for node in tree.body:
         if isinstance(node, ast.Assign) and len(node.targets) == 1:
             target = node.targets[0]
@@ -102,7 +151,7 @@ def extract_module_symbols(
     bare string expression, that string is treated as the constant's docstring
     (PEP 258 convention).
     """
-    tree = ast.parse(module_path.read_text())
+    tree = _parse(module_path)
     out: list[Symbol] = []
     body = tree.body
     for i, node in enumerate(body):
@@ -363,7 +412,7 @@ def render_package_public_api(package_dir: Path, package_dotted: str) -> str:
             continue
         filter_for_mod = module_files[mod_name]
         symbols = extract_module_symbols(mod_path, dunder_all_filter=filter_for_mod)
-        mod_doc = ast.get_docstring(ast.parse(mod_path.read_text())) or ""
+        mod_doc = ast.get_docstring(_parse(mod_path)) or ""
         first_line = mod_doc.splitlines()[0] if mod_doc else ""
         parts.append(
             render_module_block(
@@ -386,7 +435,7 @@ def _find_defining_module(init_path: Path, name: str) -> str | None:
     real ``*.py`` file in the package directory (the caller in
     ``render_package_public_api`` already does this).
     """
-    tree = ast.parse(init_path.read_text())
+    tree = _parse(init_path)
     for node in tree.body:
         if isinstance(node, ast.ImportFrom) and node.module:
             for alias in node.names:
@@ -436,9 +485,7 @@ def render_package_index_table(
     """Render the markdown table mapping each subpackage to its role + README link."""
     rows: list[str] = ["| Package | Role | README |", "|---|---|---|"]
     for pkg_dir in discover_subpackages(src_root):
-        init_doc = (
-            ast.get_docstring(ast.parse((pkg_dir / "__init__.py").read_text())) or ""
-        )
+        init_doc = ast.get_docstring(_parse(pkg_dir / "__init__.py")) or ""
         role = init_doc.splitlines()[0] if init_doc else "(no package docstring)"
         readme = readme_path_template.format(pkg=pkg_dir.name)
         rows.append(
@@ -521,8 +568,18 @@ def main(argv: list[str] | None = None, repo_root: Path | None = None) -> int:
 
     Returns:
         0 on success or no-op; 1 if ``--check`` detected drift; 2 on configuration
-        errors (missing markers, missing README files in non-init mode, etc.).
+        errors (missing markers, missing README files in non-init mode, etc.)
+        and when a source or README file cannot be read or parsed.
     """
+    try:
+        return _run(argv, repo_root)
+    except SourceError as exc:
+        print(f"❌ {exc}", file=sys.stderr)
+        return 2
+
+
+def _run(argv: list[str] | None, repo_root: Path | None) -> int:
+    """Do the work of ``main``; a ``SourceError`` propagates to it."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--src-root",
@@ -559,7 +616,7 @@ def main(argv: list[str] | None = None, repo_root: Path | None = None) -> int:
     for pkg_dir in subpackages:
         pkg_dotted = f"{package_name}.{pkg_dir.name}"
         readme = pkg_dir / "README.md"
-        existing = readme.read_text() if readme.is_file() else None
+        existing = _read(readme) if readme.is_file() else None
         if existing is None and not ns.init:
             print(
                 f"❌ Missing README: {readme.relative_to(repo_root)}. "
@@ -576,6 +633,13 @@ def main(argv: list[str] | None = None, repo_root: Path | None = None) -> int:
         except MarkerError as exc:
             print(f"❌ {readme.relative_to(repo_root)}: {exc}", file=sys.stderr)
             return 2
+        except (RecursionError, MemoryError, ValueError) as exc:
+            # A file that parses can still defeat rendering: an expression
+            # nested too deeply to print back, an integer too long to format.
+            reason = str(exc) or type(exc).__name__
+            raise SourceError(
+                f"{pkg_dir}: a source file cannot be rendered: {reason}"
+            ) from exc
 
     # Top-level code map.
     readme_link_prefix = os.path.relpath(src_root, docs_dir)
@@ -585,7 +649,7 @@ def main(argv: list[str] | None = None, repo_root: Path | None = None) -> int:
         readme_path_template=f"{readme_link_prefix}/{{pkg}}/README.md",
     )
     code_map_path = docs_dir / "code_map.md"
-    existing_map = code_map_path.read_text() if code_map_path.is_file() else None
+    existing_map = _read(code_map_path) if code_map_path.is_file() else None
     if existing_map is None and not ns.init:
         print(
             f"❌ Missing {code_map_path.relative_to(repo_root)}. Run with --init.",
@@ -611,7 +675,7 @@ def main(argv: list[str] | None = None, repo_root: Path | None = None) -> int:
     if ns.check:
         any_drift = False
         for path, want in desired.items():
-            have = path.read_text() if path.is_file() else ""
+            have = _read(path) if path.is_file() else ""
             if have != want:
                 any_drift = True
                 diff = difflib.unified_diff(
@@ -630,9 +694,8 @@ def main(argv: list[str] | None = None, repo_root: Path | None = None) -> int:
         return 0
 
     for path, want in desired.items():
-        path.parent.mkdir(parents=True, exist_ok=True)
-        if not path.is_file() or path.read_text() != want:
-            path.write_text(want)
+        if not path.is_file() or _read(path) != want:
+            _write(path, want)
     return 0
 
 

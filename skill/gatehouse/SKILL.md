@@ -66,6 +66,25 @@ it is the requirement.
 | "The report is all add/remove siblings" | Then each is dismissed in a line. The pair that is not a sibling is why it was run. |
 | "Tests pass, so nothing is duplicated" | A second implementation passes its tests too. No test finds it. |
 
+## Fuzz tests (Phase 4 first plan, Phase 5 check)
+
+Every entry point that reads input from outside the program — a file, a
+network payload, user-entered text, another program's output — has a fuzz
+test that CI runs on every pull request and merge, and a crash, unhandled
+exception or hang fails the build (gatehouse `STANDARDS.md` TST-004). The
+first plan sets this up with the other day-0 essentials. An input the code
+rejects with its own error is a pass; a traceback is a failure.
+
+Every input a fuzz test fails on is committed as a regression case with the
+fix and replayed on every later run (TST-005). At close-out, list the entry
+points and their fuzz tests in the verification record, or state that the
+project has none.
+
+| Excuse | Reality |
+|---|---|
+| "It only reads our own files" | A file on disk is outside input; the tool does not control what is in it. |
+| "The fuzz run is slow" | The pull-request budget is yours to set; the rule is that it runs and fails the build. |
+
 ## Plan ledger (Phase 4 continuous, Phase 5 gate)
 
 Tick a plan's task boxes **as you execute it** — when the task's commit
