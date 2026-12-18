@@ -505,6 +505,9 @@ def pairs(
 def _git(folder: Path, *arguments: str) -> str:
     """Run git in a folder and return its output.
 
+    A diff can carry bytes of any file in the repository, so output that is
+    not UTF-8 is read with the offending bytes replaced.
+
     Raises:
         ConfigError: When git is missing or reports an error.
     """
@@ -514,6 +517,7 @@ def _git(folder: Path, *arguments: str) -> str:
             capture_output=True,
             text=True,
             encoding="utf-8",
+            errors="replace",
             check=False,
         )
     except OSError as error:

@@ -511,6 +511,13 @@ class ChangedTest(TreeCase):
         names = fd.changed_names(self.root, "HEAD~1..HEAD", fd.collect(self.root))
         self.assertEqual(names, {"src:beta.tally"})
 
+    def test_changed_survives_a_diff_that_is_not_utf8(self) -> None:
+        (self.root / "legacy.txt").write_bytes(b"caf\xe9 \xff\xfe\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "third")
+        names = fd.changed_names(self.root, "HEAD~2..HEAD", fd.collect(self.root))
+        self.assertEqual(names, {"src:beta.tally"})
+
     def test_report_changed_lists_only_pairs_touching_the_change(self) -> None:
         code, printed, _ = run(
             "report",
