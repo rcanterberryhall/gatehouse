@@ -129,5 +129,117 @@ class CollectTest(TreeCase):
         self.assertEqual(self.by_name(), {})
 
 
+class CountingBackend:
+    """A backend that records how many texts it was asked to embed."""
+
+    def __init__(self, name: str = "counting") -> None:
+        self.name = name
+        self.asked: list[str] = []
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        self.asked.extend(texts)
+        return [[float(len(text)), 1.0] for text in texts]
+
+
+def score(first: str, second: str) -> float:
+    """Lexical similarity of two texts."""
+    return fd.similarity(fd.LexicalBackend().embed([first, second]))[0][1]
+
+
+class LexicalTest(unittest.TestCase):
+    def test_lexical_identical_text_scores_one(self) -> None:
+        text = "Parse one raw widget line into a record."
+        self.assertAlmostEqual(score(text, text), 1.0, places=6)
+
+    def test_lexical_unrelated_text_scores_low(self) -> None:
+        self.assertLess(
+            score(
+                "Parse one raw widget line into a record.",
+                "Open the door and feed the cat.",
+            ),
+            0.3,
+        )
+
+    def test_lexical_ignores_identifier_case_and_splits_names(self) -> None:
+        self.assertGreater(score("read_config_file", "readConfigFile"), 0.9)
+
+    def test_lexical_vectors_are_the_same_on_every_run(self) -> None:
+        vector = fd.LexicalBackend().embed(["widget"])[0]
+        self.assertEqual(vector.index(1.0), fd._bucket("widget"))
+        self.assertEqual(fd._bucket("widget"), 140)
+
+
+class SimilarityTest(unittest.TestCase):
+    def test_empty_text_gives_a_zero_vector_and_zero_similarity(self) -> None:
+        vectors = fd.Cache(None).vectors(fd.LexicalBackend(), ["", "widget line"])
+        self.assertEqual(set(vectors[0]), {0.0})
+        self.assertEqual(len(vectors[0]), len(vectors[1]))
+        matrix = fd.similarity(vectors)
+        self.assertEqual(matrix[0][1], 0.0)
+        self.assertEqual(matrix[0][0], 0.0)
+
+    def test_no_vectors_give_an_empty_matrix(self) -> None:
+        self.assertEqual(len(fd.similarity([])), 0)
+
+    def test_plain_and_numpy_agree(self) -> None:
+        try:
+            import numpy  # noqa: F401
+        except ImportError:
+            self.skipTest("numpy is not installed")
+        vectors = fd.LexicalBackend().embed(
+            ["widget line", "widget record", "feed the cat"]
+        )
+        plain = fd._similarity_plain(vectors)
+        fast = fd.similarity(vectors)
+        for row in range(3):
+            for column in range(3):
+                self.assertAlmostEqual(plain[row][column], fast[row][column], places=6)
+
+
+class CacheTest(TreeCase):
+    def test_cache_embeds_each_text_once(self) -> None:
+        path = self.root / "cache.json"
+        backend = CountingBackend()
+        first = fd.Cache(path)
+        first.vectors(backend, ["one", "two"])
+        first.save()
+        second = fd.Cache(path)
+        self.assertEqual(
+            second.vectors(backend, ["two", "three"]), [[3.0, 1.0], [5.0, 1.0]]
+        )
+        self.assertEqual(backend.asked, ["one", "two", "three"])
+
+    def test_cache_keeps_backends_apart(self) -> None:
+        cache = fd.Cache(None)
+        first, second = CountingBackend("first"), CountingBackend("second")
+        cache.vectors(first, ["one"])
+        cache.vectors(second, ["one"])
+        self.assertEqual((first.asked, second.asked), (["one"], ["one"]))
+
+    def test_damaged_cache_file_is_ignored_with_a_warning(self) -> None:
+        path = self.root / "cache.json"
+        path.write_text("{not json", encoding="utf-8")
+        errors = io.StringIO()
+        with contextlib.redirect_stderr(errors):
+            cache = fd.Cache(path)
+        self.assertEqual(cache.vectors(CountingBackend(), ["one"]), [[3.0, 1.0]])
+        self.assertIn("cache.json", errors.getvalue())
+
+
+class ModelBackendTest(unittest.TestCase):
+    def test_model_backend_without_dependency_raises_config_error(self) -> None:
+        held = sys.modules.get("fastembed")
+        sys.modules["fastembed"] = None  # type: ignore[assignment]
+        try:
+            with self.assertRaises(fd.ConfigError) as raised:
+                fd.ModelBackend("x")
+        finally:
+            if held is None:
+                del sys.modules["fastembed"]
+            else:
+                sys.modules["fastembed"] = held
+        self.assertIn("pip install fastembed", str(raised.exception))
+
+
 if __name__ == "__main__":
     unittest.main()
