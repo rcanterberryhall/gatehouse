@@ -107,6 +107,8 @@ def _functions_of(
             if isinstance(node, ast.ClassDef):
                 visit(node.body, f"{scope}.{node.name}")
             elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+                if node.name.startswith("__") and node.name.endswith("__"):
+                    continue
                 body = _body_text(node)
                 if len(_WORD.findall(body)) < min_tokens:
                     continue
@@ -131,8 +133,10 @@ def collect(root: Path, tree: str = "", min_tokens: int = MIN_TOKENS) -> list[Fu
 
     A file that cannot be read or parsed is skipped with a warning. A
     function whose body has fewer than ``min_tokens`` words is left out, so
-    getters and thin wrappers do not fill the report. A nested function is
-    part of its parent's body, not an entry of its own.
+    getters and thin wrappers do not fill the report. Special methods such
+    as ``__init__`` are left out: their docstrings and shapes resemble each
+    other without being duplicates. A nested function is part of its
+    parent's body, not an entry of its own.
 
     Args:
         root: Directory to walk.
@@ -345,10 +349,18 @@ def similarity(vectors: list[list[float]]) -> Sequence[Sequence[float]]:
     return array @ array.T
 
 
+# Minimums as (docstring, body). Every backend and model scores on its own
+# scale: a general text model places most code within a narrow band near the
+# top, so its minimums sit higher than a code-trained model's. Each pair was
+# set from a trial on a project of about 800 functions, where it gave a
+# report short enough to read in one sitting. A model not listed here uses
+# MODEL_MINIMUMS and wants its own values (--doc-min, --body-min).
 DOC_MIN = 0.80
-BODY_MIN = 0.80
+BODY_MIN = 0.85
 DEFAULT_MODEL = "BAAI/bge-small-en-v1.5"
-THRESHOLDS = {"lexical": (DOC_MIN, BODY_MIN), "model": (DOC_MIN, BODY_MIN)}
+CODE_MODEL = "jinaai/jina-embeddings-v2-base-code"
+MODEL_MINIMUMS = (0.90, 0.95)
+MINIMUMS_BY_MODEL = {DEFAULT_MODEL: MODEL_MINIMUMS, CODE_MODEL: (0.85, 0.90)}
 COPY = "copy"
 SAME_JOB = "same job, two ways"
 SAME_SHAPE = "same shape, different purpose"
@@ -428,6 +440,12 @@ def _candidates(
     ]
 
 
+def _calls(caller: Function, callee: Function) -> bool:
+    """Say whether one function's body calls something named like the other."""
+    name = callee.name.rsplit(".", 1)[-1]
+    return re.search(rf"\b{re.escape(name)}\(", caller.body) is not None
+
+
 def pairs(
     functions: list[Function],
     backend: Backend,
@@ -449,6 +467,9 @@ def pairs(
             it: the functions a change touched, or the project's own
             functions when other trees are compared as well.
 
+    A pair whose docstrings alone are similar is dropped when one function
+    calls the other: a wrapper shares its docstring with what it wraps.
+
     Returns:
         The pairs: copies first, then the same job done two ways, then the
         same shape; within each, highest score first.
@@ -465,6 +486,8 @@ def pairs(
         doc = float(docs[row][column]) if first.doc and second.doc else None
         body = float(bodies[row][column])
         what = reading(doc, body, doc_min, body_min)
+        if what == SAME_JOB and (_calls(first, second) or _calls(second, first)):
+            continue
         if what is not None:
             found.append(Pair(first, second, doc, body, what))
     order = (COPY, SAME_JOB, SAME_SHAPE)
@@ -686,6 +709,18 @@ def _setup(options: argparse.Namespace) -> tuple[list[Function], Backend, Cache]
     return functions, backend, cache
 
 
+def minimums(backend: str, model: str) -> tuple[float, float]:
+    """Return the default docstring and body minimums for a backend.
+
+    Args:
+        backend: ``lexical`` or ``model``.
+        model: The model name, read only for the ``model`` backend.
+    """
+    if backend == "lexical":
+        return DOC_MIN, BODY_MIN
+    return MINIMUMS_BY_MODEL.get(model, MODEL_MINIMUMS)
+
+
 def _report(options: argparse.Namespace) -> int:
     """Run the ``report`` command."""
     functions, backend, cache = _setup(options)
@@ -693,7 +728,7 @@ def _report(options: argparse.Namespace) -> int:
     focus = {key(function) for function in home} if options.also else None
     if options.changed:
         focus = changed_names(options.src_root, options.changed, home)
-    doc_min, body_min = THRESHOLDS[options.backend]
+    doc_min, body_min = minimums(options.backend, options.model)
     doc_min = options.doc_min if options.doc_min is not None else doc_min
     body_min = options.body_min if options.body_min is not None else body_min
     found = pairs(functions, backend, cache, doc_min, body_min, focus)

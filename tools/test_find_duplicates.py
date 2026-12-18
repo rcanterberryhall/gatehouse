@@ -125,6 +125,10 @@ class CollectTest(TreeCase):
         self.assertIn("broken.py", errors.getvalue())
         self.assertIn("latin.py", errors.getvalue())
 
+    def test_special_methods_are_skipped(self) -> None:
+        write(self.root, "alpha.py", ALPHA.replace("def read(", "def __enter__("))
+        self.assertNotIn("alpha.Reader.__enter__", self.by_name())
+
     def test_build_and_hidden_folders_are_not_walked(self) -> None:
         write(self.root, ".venv/lib/alpha.py", ALPHA)
         write(self.root, "build/alpha.py", ALPHA)
@@ -282,6 +286,14 @@ def run(*arguments: str) -> tuple[int, str, str]:
     return code, out.getvalue(), err.getvalue()
 
 
+class MinimumsTest(unittest.TestCase):
+    def test_minimums_follow_the_backend_and_model(self) -> None:
+        self.assertEqual(fd.minimums("lexical", fd.CODE_MODEL), (0.80, 0.85))
+        self.assertEqual(fd.minimums("model", fd.DEFAULT_MODEL), (0.90, 0.95))
+        self.assertEqual(fd.minimums("model", fd.CODE_MODEL), (0.85, 0.90))
+        self.assertEqual(fd.minimums("model", "some/other-model"), (0.90, 0.95))
+
+
 class ReadingTest(unittest.TestCase):
     def test_reading_of_the_four_combinations(self) -> None:
         cases = {
@@ -349,6 +361,21 @@ class PairsTest(TreeCase):
         self.assertEqual(ranks, sorted(ranks))
         self.assertGreater(len({pair.reading for pair in found}), 1)
         self.assertIn(f"{len(self.functions)} functions compared", text)
+
+    def test_a_wrapper_is_not_paired_with_what_it_calls(self) -> None:
+        wrapper = (
+            "def feed_all(cats, bowls, amount, log):\n"
+            '    """Share food between the cats."""\n'
+            "    log.info('feeding %d cats from %d bowls', len(cats), len(bowls))\n"
+            "    return feed(cats, bowls, amount)\n"
+        )
+        write(self.root, "gamma.py", wrapper)
+        found = fd.pairs(
+            fd.collect(self.root), fd.LexicalBackend(), fd.Cache(None), 0.5, 0.8
+        )
+        names = [{pair.a.name, pair.b.name} for pair in found]
+        self.assertNotIn({"beta.feed", "gamma.feed_all"}, names)
+        self.assertIn("gamma.feed_all", {f.name for f in fd.collect(self.root)})
 
     def test_render_empty_says_no_pairs(self) -> None:
         self.assertIn("No pairs reported.", fd.render([], 0.8, 0.8))
