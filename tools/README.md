@@ -7,6 +7,9 @@ DOC-006), a code map derived from those docstrings rather than hand-edited
 And for the duplicate-function standards: a comparison by meaning before a
 plan closes (CODE-005) and a look-up before a new function is written
 (CODE-006).
+And for the fuzz-testing standards: a fuzz test in CI for every entry point
+that reads outside input (TST-004), with each failing input kept as a
+regression case (TST-005).
 
 ## `gen_code_map.py` — Python (working, tested)
 
@@ -265,6 +268,62 @@ shares words with the code it describes.
 - The wrapper rule matches by name, so two unrelated functions are also
   dropped when their docstrings alone are similar and one calls something
   with the other's name.
+
+## `test_fuzz_tools.py` — Python (working, tested)
+
+### Why it exists
+
+Both tools above are given a source tree and read whatever files are in it.
+Those files are outside input: a half-saved module, a file in another
+encoding, generated code nested deeper than the parser allows. Every entry
+point that reads outside input has a fuzz test that CI runs, and a crash
+fails the build (`STANDARDS.md` TST-004). `test_fuzz_tools.py` is that test
+for this repository, and a pattern to copy.
+
+Its first run found a real fault: the code-map generator ended in a
+traceback on any source file that did not parse. It now names the file and
+exits 2. Committing the corpus then exposed a second: the duplicate finder's
+`--changed` option failed on a diff holding bytes that are not UTF-8.
+
+### How it works
+
+- **Payloads.** One Hypothesis strategy produces file contents as bytes,
+  three ways: arbitrary bytes, arbitrary text, and a valid module with one
+  slice cut out and stray bytes put in. The third reaches past the parser's
+  first check into the code that walks a nearly valid tree.
+- **Checks.** One plain function per entry point. It writes the payload into
+  a temporary source tree, calls the tool through its public entry point,
+  and asserts the outcome is one the tool documents: `collect` returns a
+  list; `find_duplicates report` returns 0; `changed_names` returns a set
+  when given the payload as the diff git printed; `gen_code_map` returns 0 or 2
+  with the payload as a module or a package `__init__.py`, and 0, 1 or 2
+  with the payload as a package README. An exception escaping the tool fails
+  the check.
+- **Budget.** 200 generated payloads per test and 5 seconds per payload,
+  about ten seconds in all. A payload that takes longer than 5 seconds is
+  reported as a failure, which is how a hang is caught.
+- **Corpus.** Every file in `fuzz_corpus/` is replayed through every check
+  on every run, before anything is generated. The files end in `.bin`, not
+  `.py`, so that linters and the tools themselves do not try to read them,
+  and are marked `-text` in `.gitattributes` so their bytes are never
+  rewritten (CTR-002).
+
+### Adopting it in a new project
+
+1. Add Hypothesis to the development dependencies, pinned to an exact
+   version.
+2. List the project's entry points: every function through which a file, a
+   network payload, user-entered text or another program's output arrives.
+3. Write one check per entry point, asserting the outcomes the entry point
+   documents, and one `@given` test per check. Build the payload strategy
+   from valid examples of the project's own input format as well as from
+   raw bytes; raw bytes alone rarely get past the first validation.
+4. Add the CI step. A failure fails the build (TST-004).
+5. When a run fails, save the printed payload as a file in the corpus
+   directory under a name that describes it, and commit it with the fix
+   (TST-005).
+6. Demonstrate it once: plant a fault at an entry point and see the build
+   fail. Record that in the verification record.
 
 ## C++ — design sketch (theoretical, no tooling shipped)
 

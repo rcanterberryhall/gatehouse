@@ -118,6 +118,32 @@ def check_report(payload: bytes) -> None:
         assert code == 0, code
 
 
+def check_changed_names(payload: bytes) -> None:
+    """The duplicate finder reads the payload as the diff git printed."""
+    top = Path(__file__).resolve().parent
+    diff = "+++ b/mod.py\n" + payload.decode("utf-8", "replace")
+    function = fd.Function(
+        name="mod.parse",
+        path=top / "mod.py",
+        line=1,
+        end=40,
+        doc="",
+        body="",
+        tree="src",
+    )
+
+    def git(folder: Path, *arguments: str) -> str:
+        return str(top) if arguments[0] == "rev-parse" else diff
+
+    held = fd._git
+    fd._git = git
+    try:
+        with _quiet(), contextlib.suppress(fd.ConfigError):
+            assert isinstance(fd.changed_names(top, "a..b", [function]), set)
+    finally:
+        fd._git = held
+
+
 def _package(root: Path) -> Path:
     """Build a one-subpackage project under ``root``; return the subpackage."""
     sub = root / "pkg" / "sub"
@@ -165,6 +191,7 @@ def check_code_map_readme(payload: bytes) -> None:
 CHECKS: list[Callable[[bytes], None]] = [
     check_collect,
     check_report,
+    check_changed_names,
     check_code_map_module,
     check_code_map_init,
     check_code_map_readme,
@@ -188,6 +215,11 @@ class FuzzFindDuplicates(unittest.TestCase):
     @given(payloads())
     def test_report_survives(self, payload: bytes) -> None:
         check_report(payload)
+
+    @BUDGET
+    @given(payloads())
+    def test_changed_names_survives(self, payload: bytes) -> None:
+        check_changed_names(payload)
 
 
 class FuzzCodeMap(unittest.TestCase):

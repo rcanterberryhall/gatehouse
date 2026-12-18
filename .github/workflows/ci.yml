@@ -29,3 +29,9 @@ jobs:
       # lexical backend.
       - name: Duplicate finder fixture test
         run: python tools/test_find_duplicates.py
+      # TST-004: both tools read source files they do not control, so each
+      # is fuzzed on every push and pull request; a crash fails the build.
+      - name: Install hypothesis (pinned)
+        run: pip install hypothesis==6.177.1
+      - name: Fuzz test
+        run: python tools/test_fuzz_tools.py

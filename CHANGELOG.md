@@ -23,8 +23,18 @@ behavior back to when it entered (VCS-003).
   the pull-request run. All three are placed in the process: the fuzz test
   among the first plan's day-0 essentials in ROADMAP Phase 4, the entry-point
   check in Phase 5 and in the skill's guidance.
+- `tools/test_fuzz_tools.py` — fuzz test for the two tools shipped here,
+  and the worked example for Python. Hypothesis feeds generated file
+  contents to the duplicate finder and the code-map generator through their
+  public entry points, 200 payloads per test and 5 seconds per payload, and
+  replays the regression corpus in `tools/fuzz_corpus/` on every run. Run in
+  CI with Hypothesis pinned.
 
 ### Fixed
+- `tools/find_duplicates.py report --changed` no longer ends in a traceback
+  when the range's diff holds bytes that are not UTF-8, such as a changed
+  file in another encoding; those bytes are replaced when git's output is
+  read.
 - `tools/gen_code_map.py` exits 2 and names the file when a source or README
   file cannot be read or parsed, where it used to end in a traceback. It
   reads and writes UTF-8 on every platform, and accepts a byte-order mark in
