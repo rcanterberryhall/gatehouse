@@ -25,3 +25,7 @@ jobs:
       # Fixture test for the vendorable code-map generator (stdlib-only).
       - name: Generator fixture test
         run: python tools/test_gen_code_map.py
+      # Fixture test for the duplicate-function finder, on its stdlib-only
+      # lexical backend.
+      - name: Duplicate finder fixture test
+        run: python tools/test_find_duplicates.py

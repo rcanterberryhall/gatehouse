@@ -4,6 +4,9 @@ Reference implementations for the self-documenting-structure standards: a
 docstring and a hand-written README on every package (`STANDARDS.md`
 DOC-006), a code map derived from those docstrings rather than hand-edited
 (DOC-007), and CI enforcement so it cannot drift from the code (DOC-008).
+And for the duplicate-function standards: a comparison by meaning before a
+plan closes (CODE-005) and a look-up before a new function is written
+(CODE-006).
 
 ## `gen_code_map.py` — Python (working, tested)
 
@@ -109,9 +112,163 @@ marker pair — the script refuses to guess where a block belongs).
 - Never edit between the `<!-- BEGIN/END: AUTO-GENERATED ... -->` markers;
   everything outside them is yours.
 
+## `find_duplicates.py` — Python (working, tested)
+
+### Why it exists
+
+STANDARDS.md CODE-005 requires that, before a plan closes, the functions it
+added or changed are compared with the existing ones for duplication by
+meaning, and that every reported pair is merged or recorded as deliberate.
+CODE-006 advises querying the existing functions by intended behaviour
+before writing a new one. This script does both.
+
+It finds what a copy-paste detector cannot: two functions that do the same
+job under different names. It can because every public function already
+carries a docstring saying what it is for (DOC-002), so the comparison has
+plain language to work with as well as code.
+
+### How it works
+
+1. **Read.** Parse every `.py` file under `--src-root` (and any `--also`
+   tree) with the stdlib `ast` module. The code is **never imported or
+   executed**. Each function and method becomes a record: dotted name,
+   file and line, docstring, and body. The body is re-rendered from the
+   parse tree, which removes the docstring, comments and layout.
+2. **Leave out what cannot be a finding.** Bodies under `--min-tokens`
+   words (default 12: getters, one-line wrappers) and special methods such
+   as `__init__`, whose docstrings and shapes resemble each other without
+   being duplicates. A nested function belongs to its parent's body.
+3. **Embed.** Turn each docstring and each body into a vector, separately,
+   through one of two backends (below).
+4. **Compare.** Cosine similarity of every docstring with every other, and
+   every body with every other. A pair is kept when either score reaches
+   its minimum, and read from the two together:
+
+   | Docstrings | Bodies | Reported as |
+   |---|---|---|
+   | similar | similar | copy |
+   | similar | different | same job, two ways |
+   | different or missing | similar | same shape, different purpose |
+
+   A pair whose docstrings alone are similar is dropped when one function
+   calls something named like the other: a wrapper shares its docstring
+   with what it wraps.
+5. **Report.** Markdown: copies first, then the same job done two ways,
+   then the same shape; highest score first within each.
+
+Exit codes: `0` whenever the report or answer was produced, whatever it
+lists — pairs are not failures; `2` on a configuration error (a missing
+folder, a git range git rejects, the model backend without its dependency).
+
+### The two backends
+
+| | `--backend lexical` (default) | `--backend model` |
+|---|---|---|
+| Needs | the standard library | `pip install fastembed` (brings `numpy`) |
+| Compares | shared words, after splitting identifiers | meaning, from a local embedding model |
+| Finds | copies and near copies | also the same job in different words |
+| First run | 20 s for 800 functions; a second with `numpy` installed | downloads the model, then seconds to minutes |
+| Use for | CI, a first look, no-dependency environments | the close-out report and the query |
+
+The model runs on the machine: its weights are downloaded once and nothing
+from the source is sent anywhere, which is what CODE-005's "the project's
+own machines" asks for. Vectors are cached in `.find_duplicates_cache.json`
+under `--src-root`, keyed by a hash of each text, so only changed functions
+are embedded again. Add that file to `.gitignore`.
+
+Two models have built-in minimums, set from a trial on a project of about
+800 functions:
+
+| `--model` | Size | Minimums (docstring, body) | Notes |
+|---|---|---|---|
+| `BAAI/bge-small-en-v1.5` (default) | 67 MB | 0.90, 0.95 | Half a minute for 800 functions. Scores crowd toward the top, so more sibling functions are listed. |
+| `jinaai/jina-embeddings-v2-base-code` | 640 MB | 0.85, 0.90 | Trained on code. About two minutes and 3 GB of memory for 800 functions; a shorter list for the same findings, and better across modules. |
+
+The lexical backend's minimums are 0.80 and 0.85. Any other model
+`fastembed` knows can be named; it starts from 0.90 and 0.95 and wants its
+own values.
+
+### Commands
+
+```
+python tools/find_duplicates.py report --src-root src/yourpkg \
+    --backend model --changed main...HEAD --out duplicates.md
+```
+
+```markdown
+# Duplicate-function report
+
+212 functions compared; docstring minimum 0.90, body minimum 0.95; 3 pairs reported.
+
+| # | Reading | Docstring | Body | First | Second |
+|---|---|---|---|---|---|
+| 1 | copy | 0.97 | 0.99 | `alpha.parser.parse_widget` src/acme/alpha/parser.py:12 | `beta.loader.read_widget` src/acme/beta/loader.py:40 |
+| 2 | same job, two ways | 0.93 | 0.71 | `alpha.units.to_metric` src/acme/alpha/units.py:8 | `gamma.convert.metric_of` src/acme/gamma/convert.py:31 |
+| 3 | same shape, different purpose | 0.62 | 0.96 | `beta.table.add_row` src/acme/beta/table.py:55 | `beta.table.remove_row` src/acme/beta/table.py:73 |
+```
+
+Pair 1 is merged. Pair 2 is a decision: which of the two survives. Pair 3
+is recorded as deliberate — adding and removing a row are alike by
+construction.
+
+- `--changed RANGE` keeps only pairs touching a function the git range
+  changed. This is the close-out form: the plan answers for its own
+  functions.
+- `--also DIR` (repeatable) adds another source tree, such as a shared
+  library. Pairs lying wholly in the other trees are not reported; rows are
+  labelled with the tree each function came from.
+- `--doc-min`, `--body-min` override the minimums; `--min-tokens` the
+  smallest body kept.
+
+```
+python tools/find_duplicates.py query --src-root src/yourpkg \
+    --backend model "parse one widget line into a record"
+```
+
+```
+0.88  alpha.parser.parse_widget  src/acme/alpha/parser.py:12  Parse one raw widget line into a record.
+0.81  beta.loader.read_widget  src/acme/beta/loader.py:40  Read a widget from one line of text.
+```
+
+The query scores the text against each function's docstring and its body
+and keeps the better. Use the model backend for it: a description rarely
+shares words with the code it describes.
+
+### Adopting it in a new project
+
+1. Copy `find_duplicates.py` into your repo (conventionally `tools/` or
+   `scripts/`). Install `fastembed` in the development environment, not as
+   a runtime dependency.
+2. Add `.find_duplicates_cache.json` to `.gitignore`.
+3. Run `report` once over the whole tree and work through it as its own
+   piece of work. Adjust `--doc-min` and `--body-min` until the list is
+   one you would read: every known duplicate present, and short enough for
+   one sitting.
+4. From then on, at close-out, run `report --changed <base>...HEAD` and
+   put each pair's disposition in the verification record (CODE-005).
+5. Tell the AI assistant, in the project's instructions, to run `query`
+   before writing a new function (CODE-006).
+
+### Limits
+
+- **Similar is not equivalent.** The report lists candidates. Sibling
+  operations (add and remove, undo and redo) are alike by construction and
+  will appear; they are dismissed in a line each.
+- **House style inflates docstring scores.** Docstrings written to one
+  pattern resemble each other for the pattern's sake. Set the minimums from
+  the project's own pairs, not from the defaults.
+- **A missing docstring halves the evidence.** Such a function is compared
+  by body only and its docstring score shows as `-`.
+- **Python only.** The reading, embedding and reporting are
+  language-neutral; the extraction is `ast`. Another language needs its own
+  step 1, as the code map does (below).
+- The wrapper rule matches by name, so two unrelated functions are also
+  dropped when their docstrings alone are similar and one calls something
+  with the other's name.
+
 ## C++ — design sketch (theoretical, no tooling shipped)
 
-The mechanism transfers to C++ conceptually, but **no C++ generator is
+The code-map mechanism transfers to C++ conceptually, but **no C++ generator is
 provided here and none of this has been exercised** — treat this section as
 a starting point, not a tool.
 

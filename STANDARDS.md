@@ -116,6 +116,61 @@ requirement asks for, the ID rides along bare and the clause is satisfied.
 | CODE-002 | Errors shall be captured and handled at system boundaries (API routes, file/network I/O, subprocess calls) — no silent excepts, no raw tracebacks to users. | I |
 | CODE-003 | Code shall be auto-formatted and linted from the first commit, with the tool **pinned to an exact version** and both checks run in CI so a violation fails the build (Python: ruff covers both roles). An unpinned formatter drifts between environments and buries real changes in reformat noise. | D |
 | CODE-004 | Each project shall declare the code-style standard for its language and follow it (Python: **PEP 8** for style, **PEP 257** for docstring conventions). The pinned toolchain (CODE-003) is the arbiter: where the formatter/linter and the written standard disagree, the tool's output wins — style questions are settled by the tool, never by review debate. | I |
+| CODE-005 | Before a plan is closed (Phase 5), the functions it added or changed shall be compared with the project's existing functions for duplication **by meaning, not only by text**: docstring against docstring and body against body. Each pair the comparison reports is either merged, or recorded in the verification record as a deliberate exception with its reason. The comparison runs on the project's own machines; source is not sent to an outside service unless the sheet's §7 permits it. | I |
+| CODE-006 | Before a new function is written, the existing functions should be queried by the behaviour intended, so that an existing function is used or extended instead of a second one being written. | I |
+
+A vendorable reference implementation of the comparison and the query
+(CODE-005/006) for Python lives in
+[`tools/find_duplicates.py`](tools/find_duplicates.py), with adoption steps
+in [`tools/README.md`](tools/README.md).
+
+### Duplicate functions — CODE-005, CODE-006
+
+A codebase grows second copies of what it already has in two ways. Someone —
+an engineer, or more often an AI assistant — writes a helper without knowing
+one exists, because nothing was searched by what the code *does*. And the
+same job gets done in two projects when it belongs in a library both use.
+
+Text-based clone detection does not catch either. It finds code that was
+copied and pasted; it does not find two functions that do the same job under
+different names, with different variable names and a different order of
+statements, which is what an independent second implementation looks like.
+
+The docstrings required on every public function (DOC-002) make comparison by
+meaning cheap: each one already states, in plain language, what its function
+is for. So each function is compared twice — its docstring against the other
+docstrings, its body against the other bodies — and the two results are read
+together:
+
+| Docstrings | Bodies | Reading |
+|---|---|---|
+| similar | similar | A copy. Merge it, or move it somewhere both callers can reach. |
+| similar | different | The same job done two ways. The finding text-based tools never make. |
+| different | similar | The same shape with a different purpose — or a docstring that no longer describes its code, which nothing else in these standards detects. |
+| different | different | Unrelated. Not reported. |
+
+**It is a report, not a gate.** Similarity is a judgment: two functions that
+add and remove a row are alike by construction and are not duplicates. So the
+comparison never fails a build. It produces a list that a person reads, and
+the requirement is on the *disposition*: every reported pair is merged or
+written down as deliberate, with the reason, in the verification record. A
+pair dismissed in a sentence is a satisfied requirement; a report nobody
+opened is not.
+
+**Scope it to the change.** At close-out the comparison is limited to pairs
+touching a function the plan added or changed, which keeps the list to what
+the plan is answerable for. A project adopting this late runs it once over
+the whole tree as a separate piece of work, not as part of closing an
+unrelated plan.
+
+**Other trees.** Where a project shares a library with others, including
+that library's source in the comparison shows what should have been taken
+from it, and what should move into it.
+
+**Before writing, not only after (CODE-006).** The same index answers "does
+something already do this?" from a sentence of description. Asked before a
+function is written, it costs seconds; the report at close-out costs a merge.
+An AI assistant asks it as a tool call before adding a helper.
 
 ## Testing — TST
 
@@ -261,10 +316,14 @@ as an audit afterwards.
    (TST-001), and structured logging (LOG-001).
 3. **Phase 4** (ROADMAP.md): PLN-001…003 run continuously through
    execution — the plan is ticked as it is executed, not after.
-4. **Phases 2–5**: DOC-010 governs every document the process produces —
+4. **Phase 4**: before a new function is written, the existing functions
+   are queried by the behaviour intended (CODE-006).
+5. **Phases 2–5**: DOC-010 governs every document the process produces —
    design spec, implementation plans, verification record, changelog, commit
    messages — so each requirement ID they cite arrives with a short statement
    of what that requirement asks for.
-5. **Phase 5**: these IDs are verified alongside the sheet's own
-   requirements, by the method listed, and the plan ledger is reconciled
-   (PLN-004) before the sheet is marked *Implemented*.
+6. **Phase 5**: these IDs are verified alongside the sheet's own
+   requirements, by the method listed; the functions the plan added or
+   changed are compared with the existing ones and every reported pair is
+   merged or recorded as deliberate (CODE-005); and the plan ledger is
+   reconciled (PLN-004) before the sheet is marked *Implemented*.
