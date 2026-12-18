@@ -24,11 +24,13 @@ chosen); it downloads model weights and sends no source anywhere.
 
 from __future__ import annotations
 
+import argparse
 import ast
 import hashlib
 import json
 import math
 import re
+import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -341,3 +343,397 @@ def similarity(vectors: list[list[float]]) -> Sequence[Sequence[float]]:
     lengths[lengths == 0] = 1.0
     array = array / lengths
     return array @ array.T
+
+
+DOC_MIN = 0.80
+BODY_MIN = 0.80
+DEFAULT_MODEL = "BAAI/bge-small-en-v1.5"
+THRESHOLDS = {"lexical": (DOC_MIN, BODY_MIN), "model": (DOC_MIN, BODY_MIN)}
+COPY = "copy"
+SAME_JOB = "same job, two ways"
+SAME_SHAPE = "same shape, different purpose"
+CACHE_NAME = ".find_duplicates_cache.json"
+
+
+@dataclass(frozen=True)
+class Pair:
+    """Two functions the comparison reports together.
+
+    Attributes:
+        a: The first function.
+        b: The second function.
+        doc: Similarity of the docstrings; ``None`` when either function
+            has none.
+        body: Similarity of the bodies.
+        reading: What the two scores together suggest.
+    """
+
+    a: Function
+    b: Function
+    doc: float | None
+    body: float
+    reading: str
+
+    @property
+    def rank(self) -> float:
+        """The larger of the two scores, which orders pairs of one reading."""
+        return max(self.doc or 0.0, self.body)
+
+
+def key(function: Function) -> str:
+    """Return a function's identity across trees, ``tree:name``."""
+    return f"{function.tree}:{function.name}"
+
+
+def reading(
+    doc: float | None, body: float, doc_min: float, body_min: float
+) -> str | None:
+    """Say what a pair's two scores suggest, or ``None`` when nothing.
+
+    Args:
+        doc: Docstring similarity, ``None`` when a docstring is missing.
+        body: Body similarity.
+        doc_min: Score from which docstrings count as similar.
+        body_min: Score from which bodies count as similar.
+    """
+    doc_similar = doc is not None and doc >= doc_min
+    body_similar = body >= body_min
+    if doc_similar and body_similar:
+        return COPY
+    if doc_similar:
+        return SAME_JOB
+    if body_similar:
+        return SAME_SHAPE
+    return None
+
+
+def _candidates(
+    docs: Sequence[Sequence[float]],
+    bodies: Sequence[Sequence[float]],
+    doc_min: float,
+    body_min: float,
+    size: int,
+) -> list[tuple[int, int]]:
+    """List the index pairs whose docstring or body score reaches its minimum."""
+    if hasattr(docs, "shape"):
+        import numpy
+
+        hits = numpy.triu((docs >= doc_min) | (bodies >= body_min), 1)
+        return [(int(row), int(column)) for row, column in numpy.argwhere(hits)]
+    return [
+        (row, column)
+        for row in range(size)
+        for column in range(row + 1, size)
+        if docs[row][column] >= doc_min or bodies[row][column] >= body_min
+    ]
+
+
+def pairs(
+    functions: list[Function],
+    backend: Backend,
+    cache: Cache,
+    doc_min: float = DOC_MIN,
+    body_min: float = BODY_MIN,
+    focus: set[str] | None = None,
+) -> list[Pair]:
+    """Compare every function with every other and return the reported pairs.
+
+    Args:
+        functions: The functions to compare.
+        backend: What turns text into vectors.
+        cache: Where vectors are kept.
+        doc_min: Score from which docstrings count as similar.
+        body_min: Score from which bodies count as similar.
+        focus: Keys (see ``key``) of the functions under review. When
+            given, a pair is reported only if one of its functions is in
+            it: the functions a change touched, or the project's own
+            functions when other trees are compared as well.
+
+    Returns:
+        The pairs: copies first, then the same job done two ways, then the
+        same shape; within each, highest score first.
+    """
+    docs = similarity(cache.vectors(backend, [function.doc for function in functions]))
+    bodies = similarity(
+        cache.vectors(backend, [function.body for function in functions])
+    )
+    found = []
+    for row, column in _candidates(docs, bodies, doc_min, body_min, len(functions)):
+        first, second = functions[row], functions[column]
+        if focus is not None and key(first) not in focus and key(second) not in focus:
+            continue
+        doc = float(docs[row][column]) if first.doc and second.doc else None
+        body = float(bodies[row][column])
+        what = reading(doc, body, doc_min, body_min)
+        if what is not None:
+            found.append(Pair(first, second, doc, body, what))
+    order = (COPY, SAME_JOB, SAME_SHAPE)
+    return sorted(
+        found,
+        key=lambda pair: (
+            order.index(pair.reading),
+            -pair.rank,
+            pair.a.name,
+            pair.b.name,
+        ),
+    )
+
+
+def _git(folder: Path, *arguments: str) -> str:
+    """Run git in a folder and return its output.
+
+    Raises:
+        ConfigError: When git is missing or reports an error.
+    """
+    try:
+        done = subprocess.run(
+            ["git", "-C", str(folder), *arguments],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+    except OSError as error:
+        raise ConfigError(f"git could not be run: {error}") from error
+    if done.returncode != 0:
+        raise ConfigError(f"git {' '.join(arguments)}: {done.stderr.strip()}")
+    return done.stdout
+
+
+_HUNK = re.compile(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@")
+
+
+def changed_names(repo: Path, git_range: str, functions: list[Function]) -> set[str]:
+    """Return the keys of the functions a git range touched.
+
+    A function counts as touched when a changed line of the range's diff
+    falls within its definition as it stands now.
+
+    Args:
+        repo: A folder inside the repository.
+        git_range: What ``git diff`` is given, such as ``main...HEAD``.
+        functions: The functions to choose from.
+
+    Raises:
+        ConfigError: When ``repo`` is not in a repository or git rejects
+            the range.
+    """
+    top = Path(_git(repo, "rev-parse", "--show-toplevel").strip()).resolve()
+    touched: dict[str, list[tuple[int, int]]] = {}
+    current = ""
+    for line in _git(repo, "diff", "-U0", "--no-color", git_range, "--").splitlines():
+        if line.startswith("+++ "):
+            current = line[6:] if line.startswith("+++ b/") else ""
+        elif current and (hunk := _HUNK.match(line)):
+            start = int(hunk.group(1))
+            count = int(hunk.group(2)) if hunk.group(2) is not None else 1
+            touched.setdefault(current, []).append((start, start + max(count, 1) - 1))
+    names = set()
+    for function in functions:
+        try:
+            relative = function.path.resolve().relative_to(top).as_posix()
+        except ValueError:
+            continue
+        for start, end in touched.get(relative, []):
+            if start <= function.end and end >= function.line:
+                names.add(key(function))
+                break
+    return names
+
+
+def _score(value: float | None) -> str:
+    """Format a score for a report row."""
+    return "-" if value is None else f"{value:.2f}"
+
+
+def render(
+    pairs: list[Pair], doc_min: float, body_min: float, compared: int = 0
+) -> str:
+    """Render the reported pairs as a Markdown report.
+
+    Args:
+        pairs: The pairs, in the order to list them.
+        doc_min: The docstring minimum the comparison used.
+        body_min: The body minimum the comparison used.
+        compared: How many functions were compared.
+    """
+    labelled = (
+        len({function.tree for pair in pairs for function in (pair.a, pair.b)}) > 1
+    )
+
+    def cell(function: Function) -> str:
+        tree = f" [{function.tree}]" if labelled else ""
+        return f"`{function.name}`{tree} {function.where}"
+
+    lines = [
+        "# Duplicate-function report",
+        "",
+        f"{compared} functions compared; docstring minimum {doc_min:.2f}, "
+        f"body minimum {body_min:.2f}; {len(pairs)} pairs reported.",
+        "",
+    ]
+    if not pairs:
+        lines.append("No pairs reported.")
+        return "\n".join(lines) + "\n"
+    lines += [
+        f"- **{COPY}**: docstrings and bodies both similar.",
+        f"- **{SAME_JOB}**: docstrings similar, bodies different.",
+        f"- **{SAME_SHAPE}**: bodies similar, docstrings different or missing; "
+        "check that each docstring still describes its code.",
+        "",
+        "Each pair is merged, or recorded as a deliberate exception with its reason.",
+        "",
+        "| # | Reading | Docstring | Body | First | Second |",
+        "|---|---|---|---|---|---|",
+    ]
+    for number, pair in enumerate(pairs, start=1):
+        lines.append(
+            f"| {number} | {pair.reading} | {_score(pair.doc)} | {_score(pair.body)} "
+            f"| {cell(pair.a)} | {cell(pair.b)} |"
+        )
+    return "\n".join(lines) + "\n"
+
+
+def nearest(
+    text: str, functions: list[Function], backend: Backend, cache: Cache, top: int = 10
+) -> list[tuple[Function, float]]:
+    """Return the functions closest to a description, best first.
+
+    Each function is scored by the better of its docstring and its body
+    against the text.
+
+    Args:
+        text: What the wanted function does, in plain words or as code.
+        functions: The functions to search.
+        backend: What turns text into vectors.
+        cache: Where vectors are kept.
+        top: How many to return.
+    """
+    wanted = cache.vectors(backend, [text])[0]
+    docs = cache.vectors(backend, [function.doc for function in functions])
+    bodies = cache.vectors(backend, [function.body for function in functions])
+    scored = []
+    for function, doc, body in zip(functions, docs, bodies, strict=True):
+        best = max(
+            sum(a * b for a, b in zip(wanted, doc, strict=False)),
+            sum(a * b for a, b in zip(wanted, body, strict=False)),
+        )
+        scored.append((function, best))
+    scored.sort(key=lambda item: (-item[1], item[0].name))
+    return scored[:top]
+
+
+def _parser() -> argparse.ArgumentParser:
+    """Build the command-line parser."""
+    shared = argparse.ArgumentParser(add_help=False)
+    shared.add_argument(
+        "--src-root", type=Path, required=True, help="the project's source tree"
+    )
+    shared.add_argument(
+        "--also",
+        type=Path,
+        action="append",
+        default=[],
+        metavar="DIR",
+        help="another source tree to compare against, such as a shared library (repeatable)",
+    )
+    shared.add_argument("--backend", choices=("lexical", "model"), default="lexical")
+    shared.add_argument(
+        "--model", default=DEFAULT_MODEL, help="model name for --backend model"
+    )
+    shared.add_argument("--min-tokens", type=int, default=MIN_TOKENS)
+    shared.add_argument(
+        "--cache", type=Path, help=f"vector cache file (default {CACHE_NAME})"
+    )
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    commands = parser.add_subparsers(dest="command", required=True)
+    report = commands.add_parser(
+        "report", parents=[shared], help="list candidate duplicate pairs"
+    )
+    report.add_argument(
+        "--changed",
+        metavar="RANGE",
+        help="report only pairs touching a function this git range changed, e.g. main...HEAD",
+    )
+    report.add_argument("--doc-min", type=float, default=None)
+    report.add_argument("--body-min", type=float, default=None)
+    report.add_argument(
+        "--out", type=Path, help="write the report here instead of stdout"
+    )
+    query = commands.add_parser(
+        "query", parents=[shared], help="find functions by description"
+    )
+    query.add_argument("--top", type=int, default=10)
+    query.add_argument("text")
+    return parser
+
+
+def _setup(options: argparse.Namespace) -> tuple[list[Function], Backend, Cache]:
+    """Read the trees and open the backend and cache the options ask for."""
+    if not options.src_root.is_dir():
+        raise ConfigError(f"--src-root is not a folder: {options.src_root}")
+    functions = collect(options.src_root, min_tokens=options.min_tokens)
+    for extra in options.also:
+        if not extra.is_dir():
+            raise ConfigError(f"--also is not a folder: {extra}")
+        functions += collect(extra, min_tokens=options.min_tokens)
+    if options.backend == "model":
+        backend: Backend = ModelBackend(options.model)
+        cache = Cache(options.cache or options.src_root / CACHE_NAME)
+    else:
+        backend = LexicalBackend()
+        cache = Cache(options.cache)
+    return functions, backend, cache
+
+
+def _report(options: argparse.Namespace) -> int:
+    """Run the ``report`` command."""
+    functions, backend, cache = _setup(options)
+    home = collect(options.src_root, min_tokens=options.min_tokens)
+    focus = {key(function) for function in home} if options.also else None
+    if options.changed:
+        focus = changed_names(options.src_root, options.changed, home)
+    doc_min, body_min = THRESHOLDS[options.backend]
+    doc_min = options.doc_min if options.doc_min is not None else doc_min
+    body_min = options.body_min if options.body_min is not None else body_min
+    found = pairs(functions, backend, cache, doc_min, body_min, focus)
+    cache.save()
+    text = render(found, doc_min, body_min, compared=len(functions))
+    if options.out:
+        options.out.write_text(text, encoding="utf-8")
+        print(f"{len(found)} pairs written to {options.out}")
+    else:
+        sys.stdout.write(text)
+    return 0
+
+
+def _query(options: argparse.Namespace) -> int:
+    """Run the ``query`` command."""
+    functions, backend, cache = _setup(options)
+    found = nearest(options.text, functions, backend, cache, options.top)
+    cache.save()
+    for function, score in found:
+        summary = function.doc.splitlines()[0] if function.doc else "(no docstring)"
+        print(f"{score:.2f}  {function.name}  {function.where}  {summary}")
+    if not found:
+        print("No functions found.")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Run the command line.
+
+    Returns:
+        ``0`` when the report or answer was produced, whatever it lists;
+        ``2`` on a configuration error.
+    """
+    options = _parser().parse_args(argv)
+    try:
+        return _report(options) if options.command == "report" else _query(options)
+    except ConfigError as error:
+        print(f"find_duplicates: {error}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

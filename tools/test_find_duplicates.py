@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import contextlib
 import io
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -239,6 +241,289 @@ class ModelBackendTest(unittest.TestCase):
             else:
                 sys.modules["fastembed"] = held
         self.assertIn("pip install fastembed", str(raised.exception))
+
+
+BETA = '''"""Second widget module."""
+
+
+def split_line(text, strict=True):
+    """Turn a raw widget line into a record."""
+    fields = [part.strip() for part in text.split(",")]
+    if strict and len(fields) != 3:
+        raise ValueError("a widget line has three fields")
+    return {"name": fields[0], "size": fields[1], "colour": fields[2]}
+
+
+def feed(cats, bowls, amount):
+    """Share food between the cats."""
+    served = {}
+    for cat, bowl in zip(cats, bowls):
+        served[cat] = bowl.fill(amount / len(cats))
+    return served
+
+
+def tally(values, limit):
+    total = 0
+    for value in values:
+        if value > limit:
+            total += value - limit
+    return total
+'''
+
+
+def run(*arguments: str) -> tuple[int, str, str]:
+    """Run the command line; return its exit code, stdout and stderr."""
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            code = fd.main(list(arguments))
+        except SystemExit as stop:
+            code = int(stop.code or 0)
+    return code, out.getvalue(), err.getvalue()
+
+
+class ReadingTest(unittest.TestCase):
+    def test_reading_of_the_four_combinations(self) -> None:
+        cases = {
+            (0.9, 0.9): fd.COPY,
+            (0.9, 0.2): fd.SAME_JOB,
+            (0.2, 0.9): fd.SAME_SHAPE,
+            (0.2, 0.2): None,
+            (None, 0.9): fd.SAME_SHAPE,
+            (None, 0.2): None,
+        }
+        for (doc, body), expected in cases.items():
+            self.assertEqual(fd.reading(doc, body, 0.8, 0.8), expected, (doc, body))
+
+
+class PairsTest(TreeCase):
+    def setUp(self) -> None:
+        super().setUp()
+        write(self.root, "alpha.py", ALPHA)
+        write(self.root, "beta.py", BETA)
+        self.functions = fd.collect(self.root)
+
+    def found(self, **options) -> list[fd.Pair]:
+        return fd.pairs(
+            self.functions, fd.LexicalBackend(), fd.Cache(None), 0.5, 0.8, **options
+        )
+
+    def test_pairs_finds_a_renamed_copy(self) -> None:
+        first = self.found()[0]
+        self.assertEqual(
+            {first.a.name, first.b.name}, {"alpha.parse", "beta.split_line"}
+        )
+        self.assertEqual(first.reading, fd.COPY)
+
+    def test_pairs_never_pairs_a_function_with_itself_or_twice(self) -> None:
+        seen = [frozenset((pair.a.name, pair.b.name)) for pair in self.found()]
+        self.assertTrue(all(len(names) == 2 for names in seen))
+        self.assertEqual(len(seen), len(set(seen)))
+
+    def test_pairs_focus_keeps_only_pairs_touching_a_function_under_review(
+        self,
+    ) -> None:
+        self.assertEqual(self.found(focus={"src:beta.feed"}), [])
+        kept = self.found(focus={"src:beta.tally"})
+        self.assertEqual(len(kept), 1)
+        self.assertEqual({kept[0].a.name, kept[0].b.name}, {"alpha.bare", "beta.tally"})
+
+    def test_pairs_without_docstring_reports_no_doc_score(self) -> None:
+        pair = self.found(focus={"src:beta.tally"})[0]
+        self.assertIsNone(pair.doc)
+        self.assertEqual(pair.reading, fd.SAME_SHAPE)
+        row = fd.render([pair], 0.5, 0.8).splitlines()[-1]
+        self.assertIn("| - |", row)
+
+    def test_render_lists_location_scores_and_reading(self) -> None:
+        found = self.found()
+        text = fd.render(found, 0.5, 0.8, compared=len(self.functions))
+        row = next(line for line in text.splitlines() if line.startswith("| 1 |"))
+        self.assertIn(fd.COPY, row)
+        self.assertIn(f"{found[0].doc:.2f}", row)
+        self.assertIn(f"{found[0].body:.2f}", row)
+        self.assertIn(f"{(self.root / 'alpha.py').as_posix()}:4", row)
+        self.assertIn(f"{(self.root / 'beta.py').as_posix()}:4", row)
+        order = [fd.COPY, fd.SAME_JOB, fd.SAME_SHAPE]
+        ranks = [(order.index(pair.reading), -pair.rank) for pair in found]
+        self.assertEqual(ranks, sorted(ranks))
+        self.assertGreater(len({pair.reading for pair in found}), 1)
+        self.assertIn(f"{len(self.functions)} functions compared", text)
+
+    def test_render_empty_says_no_pairs(self) -> None:
+        self.assertIn("No pairs reported.", fd.render([], 0.8, 0.8))
+
+    def test_query_returns_the_nearest_function_first(self) -> None:
+        found = fd.nearest(
+            "share food between cats",
+            self.functions,
+            fd.LexicalBackend(),
+            fd.Cache(None),
+            top=3,
+        )
+        self.assertEqual(found[0][0].name, "beta.feed")
+        self.assertEqual(len(found), 3)
+
+
+class CommandTest(TreeCase):
+    def test_report_command_writes_the_file_and_exits_0(self) -> None:
+        write(self.root, "alpha.py", ALPHA)
+        write(self.root, "beta.py", BETA)
+        out = self.root.parent / "report.md"
+        code, printed, _ = run(
+            "report",
+            "--src-root",
+            str(self.root),
+            "--doc-min",
+            "0.5",
+            "--out",
+            str(out),
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("alpha.parse", out.read_text(encoding="utf-8"))
+        self.assertIn("pairs written", printed)
+
+    def test_report_on_a_tree_with_nothing_to_compare_exits_0(self) -> None:
+        write(self.root, "tiny.py", "def one():\n    return 1\n")
+        code, printed, _ = run("report", "--src-root", str(self.root))
+        self.assertEqual(code, 0)
+        self.assertIn("No pairs reported.", printed)
+
+    def test_also_trees_are_compared_and_labelled(self) -> None:
+        shared = self.root.parent / "shared"
+        write(self.root, "alpha.py", ALPHA)
+        write(shared, "beta.py", BETA)
+        write(shared, "gamma.py", BETA)
+        code, printed, _ = run(
+            "report",
+            "--src-root",
+            str(self.root),
+            "--also",
+            str(shared),
+            "--doc-min",
+            "0.5",
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("`alpha.parse` [src]", printed)
+        self.assertIn("`beta.split_line` [shared]", printed)
+        rows = [
+            line
+            for line in printed.splitlines()
+            if line.startswith("| ") and "[" in line
+        ]
+        self.assertTrue(rows)
+        self.assertTrue(
+            all("[src]" in row for row in rows), "a pair within --also was reported"
+        )
+
+    def test_query_command_prints_the_nearest_first(self) -> None:
+        write(self.root, "beta.py", BETA)
+        code, printed, _ = run(
+            "query", "--src-root", str(self.root), "share food between cats"
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("beta.feed", printed.splitlines()[0])
+        self.assertIn("Share food between the cats.", printed.splitlines()[0])
+
+    def test_missing_source_root_exits_2(self) -> None:
+        code, _, errors = run("report", "--src-root", str(self.root / "absent"))
+        self.assertEqual(code, 2)
+        self.assertIn("--src-root", errors)
+
+    def test_model_backend_missing_dependency_exits_2_without_traceback(self) -> None:
+        write(self.root, "alpha.py", ALPHA)
+        held = sys.modules.get("fastembed")
+        sys.modules["fastembed"] = None  # type: ignore[assignment]
+        try:
+            code, _, errors = run(
+                "report", "--src-root", str(self.root), "--backend", "model"
+            )
+        finally:
+            if held is None:
+                del sys.modules["fastembed"]
+            else:
+                sys.modules["fastembed"] = held
+        self.assertEqual(code, 2)
+        self.assertIn("pip install fastembed", errors)
+        self.assertNotIn("Traceback", errors)
+
+
+@unittest.skipUnless(shutil.which("git"), "git is not installed")
+class ChangedTest(TreeCase):
+    def git(self, *arguments: str) -> None:
+        subprocess.run(
+            [
+                "git",
+                "-C",
+                str(self.root),
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@example.com",
+            ]
+            + list(arguments),
+            check=True,
+            capture_output=True,
+        )
+
+    def setUp(self) -> None:
+        super().setUp()
+        write(self.root, "alpha.py", ALPHA)
+        write(self.root, "beta.py", BETA)
+        self.git("init", "-q", "-b", "main")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "first")
+        write(
+            self.root,
+            "beta.py",
+            BETA.replace("total += value - limit", "total += value"),
+        )
+        self.git("commit", "-q", "-am", "second")
+
+    def test_changed_names_from_a_git_range(self) -> None:
+        names = fd.changed_names(self.root, "HEAD~1..HEAD", fd.collect(self.root))
+        self.assertEqual(names, {"src:beta.tally"})
+
+    def test_report_changed_lists_only_pairs_touching_the_change(self) -> None:
+        code, printed, _ = run(
+            "report",
+            "--src-root",
+            str(self.root),
+            "--doc-min",
+            "0.5",
+            "--body-min",
+            "0.7",
+            "--changed",
+            "HEAD~1..HEAD",
+        )
+        self.assertEqual(code, 0)
+        rows = [
+            line
+            for line in printed.splitlines()
+            if line.startswith("| ") and "`" in line
+        ]
+        self.assertTrue(rows)
+        self.assertTrue(all("beta.tally" in row for row in rows))
+
+    def test_bad_git_range_exits_2(self) -> None:
+        code, _, errors = run(
+            "report", "--src-root", str(self.root), "--changed", "no-such..ref"
+        )
+        self.assertEqual(code, 2)
+        self.assertIn("git diff", errors)
+
+    def test_changed_outside_a_repository_exits_2(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        outside = Path(folder.name) / "src"
+        write(outside, "alpha.py", ALPHA)
+        code, _, errors = run(
+            "report", "--src-root", str(outside), "--changed", "HEAD~1..HEAD"
+        )
+        if code == 0:
+            self.skipTest("the temporary directory is inside a git repository")
+        self.assertEqual(code, 2)
+        self.assertIn("git", errors)
 
 
 if __name__ == "__main__":
