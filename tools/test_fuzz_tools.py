@@ -159,22 +159,23 @@ def _code_map(root: Path, *arguments: str) -> int:
         return gcm.main(["--src-root", "pkg", *arguments], repo_root=root)
 
 
-def check_code_map_module(payload: bytes) -> None:
-    """The code-map generator meets the payload as a module of a package."""
+def _check_code_map_source(payload: bytes, name: str) -> None:
+    """Run the generator with the payload as the source file ``name``."""
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
-        (_package(root) / "mod.py").write_bytes(payload)
+        (_package(root) / name).write_bytes(payload)
         code = _code_map(root, "--init")
         assert code in (0, 2), code
+
+
+def check_code_map_module(payload: bytes) -> None:
+    """The code-map generator meets the payload as a module of a package."""
+    _check_code_map_source(payload, "mod.py")
 
 
 def check_code_map_init(payload: bytes) -> None:
     """The code-map generator meets the payload as a package ``__init__.py``."""
-    with tempfile.TemporaryDirectory() as folder:
-        root = Path(folder)
-        (_package(root) / "__init__.py").write_bytes(payload)
-        code = _code_map(root, "--init")
-        assert code in (0, 2), code
+    _check_code_map_source(payload, "__init__.py")
 
 
 def check_code_map_readme(payload: bytes) -> None:
