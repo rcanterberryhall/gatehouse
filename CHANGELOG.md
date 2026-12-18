@@ -24,6 +24,12 @@ behavior back to when it entered (VCS-003).
   among the first plan's day-0 essentials in ROADMAP Phase 4, the entry-point
   check in Phase 5 and in the skill's guidance.
 
+### Fixed
+- `tools/gen_code_map.py` exits 2 and names the file when a source or README
+  file cannot be read or parsed, where it used to end in a traceback. It
+  reads and writes UTF-8 on every platform, and accepts a byte-order mark in
+  source, where it used to use the platform's default encoding.
+
 ## [0.3] - 2026-12-18
 
 ### Added

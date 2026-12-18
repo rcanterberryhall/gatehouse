@@ -35,6 +35,7 @@ from hypothesis import strategies as st
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import find_duplicates as fd  # noqa: E402
+import gen_code_map as gcm  # noqa: E402
 
 CORPUS = Path(__file__).resolve().parent / "fuzz_corpus"
 
@@ -117,7 +118,57 @@ def check_report(payload: bytes) -> None:
         assert code == 0, code
 
 
-CHECKS: list[Callable[[bytes], None]] = [check_collect, check_report]
+def _package(root: Path) -> Path:
+    """Build a one-subpackage project under ``root``; return the subpackage."""
+    sub = root / "pkg" / "sub"
+    sub.mkdir(parents=True)
+    (root / "pkg" / "__init__.py").write_bytes(b'"""Pkg."""\n')
+    (sub / "__init__.py").write_bytes(b'"""Sub."""\n')
+    return sub
+
+
+def _code_map(root: Path, *arguments: str) -> int:
+    """Run the code-map generator over the project under ``root``."""
+    with _quiet():
+        return gcm.main(["--src-root", "pkg", *arguments], repo_root=root)
+
+
+def check_code_map_module(payload: bytes) -> None:
+    """The code-map generator meets the payload as a module of a package."""
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        (_package(root) / "mod.py").write_bytes(payload)
+        code = _code_map(root, "--init")
+        assert code in (0, 2), code
+
+
+def check_code_map_init(payload: bytes) -> None:
+    """The code-map generator meets the payload as a package ``__init__.py``."""
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        (_package(root) / "__init__.py").write_bytes(payload)
+        code = _code_map(root, "--init")
+        assert code in (0, 2), code
+
+
+def check_code_map_readme(payload: bytes) -> None:
+    """The code-map generator meets the payload as a package README."""
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        sub = _package(root)
+        assert _code_map(root, "--init") == 0
+        (sub / "README.md").write_bytes(payload)
+        code = _code_map(root, "--check")
+        assert code in (0, 1, 2), code
+
+
+CHECKS: list[Callable[[bytes], None]] = [
+    check_collect,
+    check_report,
+    check_code_map_module,
+    check_code_map_init,
+    check_code_map_readme,
+]
 
 
 def corpus() -> list[Path]:
@@ -137,6 +188,25 @@ class FuzzFindDuplicates(unittest.TestCase):
     @given(payloads())
     def test_report_survives(self, payload: bytes) -> None:
         check_report(payload)
+
+
+class FuzzCodeMap(unittest.TestCase):
+    """Generated payloads through the code-map generator."""
+
+    @BUDGET
+    @given(payloads())
+    def test_module_survives(self, payload: bytes) -> None:
+        check_code_map_module(payload)
+
+    @BUDGET
+    @given(payloads())
+    def test_init_survives(self, payload: bytes) -> None:
+        check_code_map_init(payload)
+
+    @BUDGET
+    @given(payloads())
+    def test_readme_survives(self, payload: bytes) -> None:
+        check_code_map_readme(payload)
 
 
 class Corpus(unittest.TestCase):
