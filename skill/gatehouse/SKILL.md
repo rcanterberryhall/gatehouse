@@ -46,6 +46,26 @@ to a passing unit-test suite.**
 | "The user didn't mention a sheet" | Users never re-mention it at close-out. Finding it is your job. |
 | "I'll draft a fresh requirements sheet" | Check the design-docs location first — a duplicate discards the engineer's recorded answers. |
 
+## Duplicate functions (Phase 4 look-up, Phase 5 report)
+
+Before writing a new function, query the existing ones by what it is meant
+to do, and use or extend what is found (gatehouse `STANDARDS.md` CODE-006).
+Where the project has vendored `find_duplicates.py`:
+`python tools/find_duplicates.py query --src-root <src> "<what it does>"`.
+
+At close-out, compare the functions the plan added or changed with the
+existing ones, by docstring and by body, and dispose of every reported pair:
+merge it, or record it in the verification record as deliberate with the
+reason (CODE-005). `python tools/find_duplicates.py report --src-root <src>
+--changed <base>...HEAD`. The report is not a gate and never fails; reading
+it is the requirement.
+
+| Excuse | Reality |
+|---|---|
+| "I'll just write the helper, it's five lines" | Five lines that already exist under another name. The query takes seconds. |
+| "The report is all add/remove siblings" | Then each is dismissed in a line. The pair that is not a sibling is why it was run. |
+| "Tests pass, so nothing is duplicated" | A second implementation passes its tests too. No test finds it. |
+
 ## Plan ledger (Phase 4 continuous, Phase 5 gate)
 
 Tick a plan's task boxes **as you execute it** — when the task's commit

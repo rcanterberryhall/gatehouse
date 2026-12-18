@@ -117,6 +117,13 @@ enforced in CI) — these are never bolted on later. Findings that
 invalidate a plan flow back into the plan (pre-v0) or the issue tracker
 (post-v0); findings that invalidate the *design* send you back to Phase 2.
 
+**Look before writing a function** (`STANDARDS.md` CODE-006). Before a new
+function is written, query the existing ones by what the new one is meant to
+do, and use or extend what is found. The query is one command against the
+project's own source (`tools/find_duplicates.py query`); an AI assistant runs
+it as a matter of course, because it is the party most likely to write a
+helper the codebase already has.
+
 **Keep the plan ticked as you go** (`STANDARDS.md` PLN-001…003). Ticking a
 task's boxes is part of finishing that task, done when its commit lands — not
 a sweep at the end, which reconstructs a record rather than keeping one. Tick
@@ -152,8 +159,17 @@ PLN-004): every task still unticked is either finished now or written up as a
 documented deviation. A plan is not closed with unexplained gaps — an
 unresolved box at close-out is the last cheap moment to find abandoned work.
 
+Compare the plan's functions with the existing ones before integrating
+(`STANDARDS.md` CODE-005): the functions the plan added or changed are
+compared by docstring and by body with the rest of the codebase
+(`tools/find_duplicates.py report --changed <range>`), and every pair the
+report lists is merged or written into the verification record as
+deliberate, with the reason. The report never fails a build; an unread
+report is the failure.
+
 **Artifact:** verification record (a checked-off copy of the requirement
-tables is enough); merged code; plans reconciled. Where the record adds prose
+tables is enough), including the disposition of each reported duplicate
+pair; merged code; plans reconciled. Where the record adds prose
 — a *should* deviation, a note on how a row was demonstrated — it names the
 requirement and states it (`STANDARDS.md` DOC-010): a deviation nobody can
 read without the sheet is not a documented deviation.

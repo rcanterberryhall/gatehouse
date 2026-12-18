@@ -5,6 +5,31 @@ tag they shipped in — the changelog is updated in the same change set that
 makes the change (DOC-009), and each `v0.x` tag is a landmark for tracing a
 behavior back to when it entered (VCS-003).
 
+## [0.3] - 2026-12-18
+
+### Added
+- **CODE-005 — duplicate functions are found by meaning before a plan
+  closes** (`STANDARDS.md`): the functions a plan added or changed are
+  compared with the project's existing functions, docstring against docstring
+  and body against body, and each reported pair is merged or recorded in the
+  verification record as a deliberate exception with its reason. The
+  comparison is a report that is read, never a build gate, and runs on the
+  project's own machines unless the sheet permits an outside service.
+- **CODE-006 — look before writing a function** (`STANDARDS.md`): the
+  existing functions should be queried by the behaviour intended before a new
+  one is written. Both are placed in the process: the query in ROADMAP
+  Phase 4, the report and its disposition in Phase 5 and in the skill's
+  close-out guidance.
+- `tools/find_duplicates.py` — reference implementation for Python. Reads
+  functions with `ast` without importing them, compares docstrings and bodies
+  separately, and reports each pair as a copy, the same job done two ways, or
+  the same shape with a different purpose. `report` lists pairs, optionally
+  limited to the functions a git range changed (`--changed`) and extended to
+  other source trees such as a shared library (`--also`); `query` finds
+  existing functions from a description. A dependency-free lexical backend,
+  and a local embedding model backend through `fastembed`, imported only when
+  chosen. Fixture test `tools/test_find_duplicates.py`, run in CI.
+
 ## [0.2] - 2026-08-23
 
 ### Added
