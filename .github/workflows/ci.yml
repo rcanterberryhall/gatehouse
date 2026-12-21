@@ -31,6 +31,10 @@ jobs:
       # lexical backend.
       - name: Duplicate finder fixture test
         run: python tools/test_find_duplicates.py
+      # CODE-007: the build fails while a reported pair of similar
+      # functions has no recorded disposition in duplicate-pairs.txt.
+      - name: Duplicate-function check
+        run: python tools/find_duplicates.py check --src-root tools
       # TST-004: both tools read source files they do not control, so each
       # is fuzzed on every push and pull request; a crash fails the build.
       - name: Install hypothesis (pinned)

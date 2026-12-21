@@ -66,11 +66,11 @@ class Reader:
 
 
 @st.composite
-def _mutated(draw: st.DrawFn) -> bytes:
-    """Valid source with one slice cut out and stray bytes put in."""
-    start = draw(st.integers(0, len(SEED)))
-    end = draw(st.integers(start, len(SEED)))
-    cut = SEED[:start] + SEED[end:]
+def _mutated(draw: st.DrawFn, seed: bytes = SEED) -> bytes:
+    """Valid content with one slice cut out and stray bytes put in."""
+    start = draw(st.integers(0, len(seed)))
+    end = draw(st.integers(start, len(seed)))
+    cut = seed[:start] + seed[end:]
     offset = draw(st.integers(0, len(cut)))
     return cut[:offset] + draw(st.binary(max_size=64)) + cut[offset:]
 
@@ -144,6 +144,36 @@ def check_changed_names(payload: bytes) -> None:
         fd._git = held
 
 
+RECORDED = b"""# Pairs.
+doc-min: 0.80
+body-min: 0.85
+min-tokens: 12
+
+reported | a.load | b.load | Siblings: draft | release.
+by-hand | c.find | d.lookup |
+"""
+
+
+def recorded_payloads() -> st.SearchStrategy[bytes]:
+    """Contents for a recorded-pairs file: raw, text, and a damaged good one."""
+    return st.one_of(payloads(), _mutated(RECORDED))
+
+
+def check_recorded_file(payload: bytes) -> None:
+    """The duplicate finder reads the payload as its recorded-pairs file.
+
+    A file it accepts is written back and read again, and must come out the
+    same: rewriting the file never changes what it records.
+    """
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / fd.PAIRS_NAME
+        path.write_bytes(payload)
+        with contextlib.suppress(fd.ConfigError):
+            recorded = fd.read_recorded(path)
+            fd.write_recorded(path, recorded)
+            assert fd.read_recorded(path) == recorded
+
+
 def _package(root: Path) -> Path:
     """Build a one-subpackage project under ``root``; return the subpackage."""
     sub = root / "pkg" / "sub"
@@ -193,6 +223,7 @@ CHECKS: list[Callable[[bytes], None]] = [
     check_collect,
     check_report,
     check_changed_names,
+    check_recorded_file,
     check_code_map_module,
     check_code_map_init,
     check_code_map_readme,
@@ -221,6 +252,15 @@ class FuzzFindDuplicates(unittest.TestCase):
     @given(payloads())
     def test_changed_names_survives(self, payload: bytes) -> None:
         check_changed_names(payload)
+
+
+class FuzzRecordedPairs(unittest.TestCase):
+    """Generated payloads as the recorded-pairs file."""
+
+    @BUDGET
+    @given(recorded_payloads())
+    def test_recorded_file_survives(self, payload: bytes) -> None:
+        check_recorded_file(payload)
 
 
 class FuzzCodeMap(unittest.TestCase):

@@ -84,6 +84,8 @@ def _source_files(root: Path) -> list[Path]:
         parts = path.relative_to(root).parts[:-1]
         if any(part in SKIPPED_DIRECTORIES or part.startswith(".") for part in parts):
             continue
+        if path.is_dir():
+            continue
         found.append(path)
     return found
 
@@ -128,7 +130,12 @@ def _functions_of(
     return found
 
 
-def collect(root: Path, tree: str = "", min_tokens: int = MIN_TOKENS) -> list[Function]:
+def collect(
+    root: Path,
+    tree: str = "",
+    min_tokens: int = MIN_TOKENS,
+    skipped: list[Path] | None = None,
+) -> list[Function]:
     """Read every function and method under a source tree.
 
     A file that cannot be read, parsed or walked is skipped with a warning;
@@ -144,6 +151,8 @@ def collect(root: Path, tree: str = "", min_tokens: int = MIN_TOKENS) -> list[Fu
         tree: Label recorded on each function; the directory's name when
             empty.
         min_tokens: Smallest body, in words, that is kept.
+        skipped: When given, every file that was skipped is appended to
+            it, so a caller that must compare the whole tree can tell.
 
     Returns:
         The functions found, in file then line order.
@@ -169,6 +178,8 @@ def collect(root: Path, tree: str = "", min_tokens: int = MIN_TOKENS) -> list[Fu
             # RecursionError and MemoryError come from source nested too
             # deeply to parse or to walk; their messages can be empty.
             _warn(f"skipped {path}: {error or type(error).__name__}")
+            if skipped is not None:
+                skipped.append(path)
             continue
         found.extend(functions)
     return found
@@ -409,6 +420,44 @@ def key(function: Function) -> str:
     return f"{function.tree}:{function.name}"
 
 
+def identities(functions: list[Function]) -> list[str]:
+    """Name each function so that a recorded pair can refer to it.
+
+    The name is the dotted name. Where one dotted name occurs more than once
+    among the functions given (a property's getter and setter, a
+    redefinition), the occurrences are taken in file and line order and the
+    second onward are numbered: ``m.Box.width``, ``m.Box.width#2``. The name
+    does not hold a line number, so it survives a move within a file.
+
+    Args:
+        functions: The functions of one source tree.
+
+    Returns:
+        One name for each function, in the order given.
+    """
+    places: dict[str, list[int]] = {}
+    for index, function in enumerate(functions):
+        places.setdefault(function.name, []).append(index)
+    names = [function.name for function in functions]
+    for name, indexes in places.items():
+        if len(indexes) == 1:
+            continue
+        indexes.sort(
+            key=lambda index: (functions[index].path.as_posix(), functions[index].line)
+        )
+        for number, index in enumerate(indexes[1:], start=2):
+            names[index] = f"{name}#{number}"
+    return names
+
+
+SCORE_PLACES = 6
+"""Decimal places a score is rounded to before it meets a minimum.
+
+Two ways of computing the same similarity (with and without numpy) differ in
+the last bits; rounding makes a pair at a minimum reported by both or by
+neither."""
+
+
 def reading(
     doc: float | None, body: float, doc_min: float, body_min: float
 ) -> str | None:
@@ -420,8 +469,8 @@ def reading(
         doc_min: Score from which docstrings count as similar.
         body_min: Score from which bodies count as similar.
     """
-    doc_similar = doc is not None and doc >= doc_min
-    body_similar = body >= body_min
+    doc_similar = doc is not None and round(doc, SCORE_PLACES) >= doc_min
+    body_similar = round(body, SCORE_PLACES) >= body_min
     if doc_similar and body_similar:
         return COPY
     if doc_similar:
@@ -442,13 +491,18 @@ def _candidates(
     if hasattr(docs, "shape"):
         import numpy
 
-        hits = numpy.triu((docs >= doc_min) | (bodies >= body_min), 1)
+        hits = numpy.triu(
+            (numpy.round(docs, SCORE_PLACES) >= doc_min)
+            | (numpy.round(bodies, SCORE_PLACES) >= body_min),
+            1,
+        )
         return [(int(row), int(column)) for row, column in numpy.argwhere(hits)]
     return [
         (row, column)
         for row in range(size)
         for column in range(row + 1, size)
-        if docs[row][column] >= doc_min or bodies[row][column] >= body_min
+        if round(docs[row][column], SCORE_PLACES) >= doc_min
+        or round(bodies[row][column], SCORE_PLACES) >= body_min
     ]
 
 
@@ -512,6 +566,204 @@ def pairs(
             pair.b.name,
         ),
     )
+
+
+PAIRS_NAME = "duplicate-pairs.txt"
+REPORTED = "reported"
+BY_HAND = "by-hand"
+_HEADER = re.compile(r"^(doc-min|body-min|min-tokens)\s*:\s*(.*)$")
+
+
+@dataclass(frozen=True)
+class Entry:
+    """One pair with a recorded disposition.
+
+    Attributes:
+        kind: ``reported`` for a pair the comparison reports, ``by-hand``
+            for one a person found that it does not.
+        first: The name (see ``identities``) that sorts first.
+        second: The other name.
+        reason: Why the two are not merged; empty until it is written.
+    """
+
+    kind: str
+    first: str
+    second: str
+    reason: str
+
+
+@dataclass
+class Recorded:
+    """What a recorded-pairs file holds.
+
+    Attributes:
+        doc_min: Score from which docstrings count as similar.
+        body_min: Score from which bodies count as similar.
+        min_tokens: Smallest body, in words, that is compared.
+        entries: The recorded pairs.
+        preamble: The comment lines, kept when the file is rewritten.
+    """
+
+    doc_min: float
+    body_min: float
+    min_tokens: int
+    entries: list[Entry]
+    preamble: list[str]
+
+
+def _header_value(name: str, text: str, where: str) -> float | int:
+    """Read one header value, or raise ``ConfigError`` naming the line."""
+    try:
+        if name == "min-tokens":
+            count = int(text)
+            if count < 1:
+                raise ValueError
+            return count
+        value = float(text)
+        if not 0.0 <= value <= 1.0:
+            raise ValueError
+        return value
+    except ValueError:
+        wanted = (
+            "a whole number, 1 or more"
+            if name == "min-tokens"
+            else "a number from 0 to 1"
+        )
+        raise ConfigError(f"{where}: {name} takes {wanted}, not {text!r}") from None
+
+
+def _entry(line: str, where: str) -> Entry:
+    """Read one entry line, or raise ``ConfigError`` naming the line."""
+    parts = [part.strip() for part in line.split("|", 3)]
+    if len(parts) < 3:
+        raise ConfigError(
+            f"{where}: an entry is 'kind | name | name | reason', not {line!r}"
+        )
+    kind, one, two = parts[:3]
+    reason = parts[3] if len(parts) == 4 else ""
+    if kind not in (REPORTED, BY_HAND):
+        raise ConfigError(
+            f"{where}: an entry starts with {REPORTED!r} or {BY_HAND!r}, not {kind!r}"
+        )
+    for name in (one, two):
+        if not name or any(character.isspace() for character in name):
+            raise ConfigError(
+                f"{where}: a function name is not empty and holds no space: {name!r}"
+            )
+    if one == two:
+        raise ConfigError(f"{where}: an entry names two functions, not {one!r} twice")
+    first, second = sorted((one, two))
+    return Entry(kind, first, second, reason)
+
+
+def read_recorded(path: Path) -> Recorded:
+    """Read a recorded-pairs file.
+
+    The file is UTF-8, with or without a byte-order mark and with any line
+    endings. A line starting with ``#`` is a comment and is allowed only
+    above the first entry. Three header lines, ``doc-min``, ``body-min`` and
+    ``min-tokens``, come before the first entry. An entry is
+    ``kind | name | name | reason``; the reason may be empty and may hold a
+    bar.
+
+    The entries are returned in name order whatever their order in the
+    file, so a file reads the same before and after it is rewritten.
+
+    Raises:
+        ConfigError: When the file cannot be read or a line is not
+            understood; the message names the file and the line.
+    """
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError) as error:
+        raise ConfigError(f"{path}: cannot be read: {error}") from error
+    header: dict[str, float | int] = {}
+    entries: list[Entry] = []
+    preamble: list[str] = []
+    seen: dict[tuple[str, str], int] = {}
+    for number, raw in enumerate(text.splitlines(), start=1):
+        line = raw.strip()
+        where = f"{path}, line {number}"
+        if not line:
+            continue
+        if line.startswith("#"):
+            if entries:
+                raise ConfigError(
+                    f"{where}: a comment is allowed only above the first entry"
+                )
+            preamble.append(line)
+            continue
+        if "|" in line:
+            if len(header) < 3:
+                raise ConfigError(
+                    f"{where}: doc-min, body-min and min-tokens come before "
+                    "the first entry"
+                )
+            entry = _entry(line, where)
+            names = (entry.first, entry.second)
+            if names in seen:
+                raise ConfigError(
+                    f"{where}: this pair is already recorded on line {seen[names]}"
+                )
+            seen[names] = number
+            entries.append(entry)
+            continue
+        match = _HEADER.match(line)
+        if match is None:
+            raise ConfigError(
+                f"{where}: not a comment, a header line or an entry: {line!r}"
+            )
+        name = match.group(1)
+        if name in header:
+            raise ConfigError(f"{where}: {name} is given twice")
+        if entries:
+            raise ConfigError(f"{where}: {name} comes before the first entry")
+        header[name] = _header_value(name, match.group(2).strip(), where)
+    missing = [
+        name for name in ("doc-min", "body-min", "min-tokens") if name not in header
+    ]
+    if missing:
+        raise ConfigError(f"{path}: no {', '.join(missing)} line")
+    return Recorded(
+        doc_min=float(header["doc-min"]),
+        body_min=float(header["body-min"]),
+        min_tokens=int(header["min-tokens"]),
+        entries=sorted(entries, key=lambda entry: (entry.first, entry.second)),
+        preamble=preamble,
+    )
+
+
+def _minimum(value: float) -> str:
+    """Write a minimum with two decimals when that loses nothing."""
+    short = f"{value:.2f}"
+    return short if float(short) == value else repr(value)
+
+
+def write_recorded(path: Path, recorded: Recorded) -> None:
+    """Write a recorded-pairs file, entries sorted by their two names.
+
+    The same decisions always give the same bytes: comments first, the three
+    header lines, then the entries in name order, UTF-8 with LF endings.
+
+    Raises:
+        ConfigError: When the file cannot be written.
+    """
+    lines = [
+        *recorded.preamble,
+        f"doc-min: {_minimum(recorded.doc_min)}",
+        f"body-min: {_minimum(recorded.body_min)}",
+        f"min-tokens: {recorded.min_tokens}",
+        "",
+    ]
+    for entry in sorted(
+        recorded.entries, key=lambda entry: (entry.first, entry.second)
+    ):
+        line = f"{entry.kind} | {entry.first} | {entry.second} | {entry.reason}"
+        lines.append(line.rstrip())
+    try:
+        path.write_bytes(("\n".join(lines) + "\n").encode("utf-8"))
+    except OSError as error:
+        raise ConfigError(f"{path}: cannot be written: {error}") from error
 
 
 def _git(folder: Path, *arguments: str) -> str:
@@ -704,6 +956,23 @@ def _parser() -> argparse.ArgumentParser:
     )
     query.add_argument("--top", type=int, default=10)
     query.add_argument("text")
+    check = commands.add_parser(
+        "check",
+        help="fail when a reported pair has no recorded disposition (for CI)",
+    )
+    check.add_argument(
+        "--src-root", type=Path, required=True, help="the project's source tree"
+    )
+    check.add_argument(
+        "--pairs",
+        type=Path,
+        help=f"the recorded-pairs file (default {PAIRS_NAME} in the working directory)",
+    )
+    check.add_argument(
+        "--add",
+        action="store_true",
+        help="add each unrecorded pair to the file with an empty reason",
+    )
     return parser
 
 
@@ -771,16 +1040,215 @@ def _query(options: argparse.Namespace) -> int:
     return 0
 
 
+@dataclass
+class Verdict:
+    """What comparing the reported pairs with the recorded ones found.
+
+    Attributes:
+        unrecorded: Reported pairs with no entry.
+        no_reason: Entries whose reason is empty.
+        vanished: Entries naming a function that does not exist.
+        no_longer_reported: ``reported`` entries whose functions both exist
+            and whose pair the comparison no longer reports.
+    """
+
+    unrecorded: list[Pair]
+    no_reason: list[Entry]
+    vanished: list[Entry]
+    no_longer_reported: list[Entry]
+
+    @property
+    def failed(self) -> bool:
+        """Whether a disposition is missing or names nothing."""
+        return bool(self.unrecorded or self.no_reason or self.vanished)
+
+
+def _pair_names(pair: Pair, names: dict[int, str]) -> tuple[str, str]:
+    """Return a pair's two function names in sorted order."""
+    first, second = sorted((names[id(pair.a)], names[id(pair.b)]))
+    return first, second
+
+
+def examine(
+    functions: list[Function], found: list[Pair], recorded: Recorded
+) -> Verdict:
+    """Compare the pairs the comparison reports with the recorded ones.
+
+    An entry that names a function that does not exist is listed as vanished
+    and nowhere else: it names nothing, so nothing more can be said of it. A
+    ``by-hand`` entry is never listed as no longer reported, since the
+    comparison was never expected to report it.
+
+    Args:
+        functions: The functions of the tree, as ``collect`` returned them.
+        found: The pairs ``pairs`` reported for those functions.
+        recorded: The recorded-pairs file.
+    """
+    names = dict(zip(map(id, functions), identities(functions), strict=True))
+    existing = set(names.values())
+    reported = {_pair_names(pair, names): pair for pair in found}
+    entered = {(entry.first, entry.second) for entry in recorded.entries}
+    verdict = Verdict(
+        unrecorded=[
+            pair for pair_names, pair in reported.items() if pair_names not in entered
+        ],
+        no_reason=[],
+        vanished=[],
+        no_longer_reported=[],
+    )
+    for entry in recorded.entries:
+        if entry.first not in existing or entry.second not in existing:
+            verdict.vanished.append(entry)
+            continue
+        if not entry.reason:
+            verdict.no_reason.append(entry)
+        if entry.kind == REPORTED and (entry.first, entry.second) not in reported:
+            verdict.no_longer_reported.append(entry)
+    return verdict
+
+
+_NEW_FILE = [
+    "# Duplicate-function pairs with a recorded disposition.",
+    "# kind | name | name | reason",
+    "#   reported: a pair the comparison reports.",
+    "#   by-hand:  a pair found by reading, which the comparison does not report.",
+    "# A reason says why the two are not merged. Comments stay above the entries.",
+]
+
+
+def _entry_line(entry: Entry) -> str:
+    """Show an entry as its line in the file."""
+    return f"{entry.kind} | {entry.first} | {entry.second} | {entry.reason}".rstrip()
+
+
+def _check(options: argparse.Namespace) -> int:
+    """Run the ``check`` command.
+
+    Returns:
+        ``0`` when every reported pair has a recorded disposition; ``1``
+        when a pair is unrecorded, an entry has no reason, or an entry names
+        a function that does not exist.
+
+    Raises:
+        ConfigError: When the tree could not be compared whole or the
+            recorded-pairs file cannot be used.
+    """
+    if not options.src_root.is_dir():
+        raise ConfigError(f"--src-root is not a folder: {options.src_root}")
+    path: Path = options.pairs or Path(PAIRS_NAME)
+    if path.exists() or path.is_symlink():
+        recorded = read_recorded(path)
+    elif options.add:
+        recorded = Recorded(DOC_MIN, BODY_MIN, MIN_TOKENS, [], list(_NEW_FILE))
+    else:
+        raise ConfigError(
+            f"{path}: no recorded-pairs file; run 'check --add' once to create it"
+        )
+    skipped: list[Path] = []
+    functions = collect(
+        options.src_root, min_tokens=recorded.min_tokens, skipped=skipped
+    )
+    if skipped:
+        listed = ", ".join(str(file) for file in skipped)
+        raise ConfigError(
+            f"{len(skipped)} source file(s) could not be read or parsed: {listed}. "
+            "check compares the whole tree; run it with an interpreter that can "
+            "parse these files"
+        )
+    names = dict(zip(map(id, functions), identities(functions), strict=True))
+    unusable = sorted(
+        {
+            str(function.path)
+            for function in functions
+            if any(c.isspace() or c == "|" for c in names[id(function)])
+        }
+    )
+    if unusable:
+        raise ConfigError(
+            "a function is named from its file's path, and a name holding a space "
+            "or a bar cannot be written in the recorded-pairs file; rename: "
+            + ", ".join(unusable)
+        )
+    found = pairs(
+        functions, LexicalBackend(), Cache(None), recorded.doc_min, recorded.body_min
+    )
+    verdict = examine(functions, found, recorded)
+    if options.add:
+        added = [
+            Entry(REPORTED, *_pair_names(pair, names), "")
+            for pair in verdict.unrecorded
+        ]
+        if added or not path.exists():
+            recorded.entries = recorded.entries + added
+            write_recorded(path, recorded)
+        print(f"{len(added)} added to {path}; write a reason on each new line.")
+        verdict = examine(functions, found, recorded)
+    if verdict.unrecorded:
+        sys.stdout.write(
+            render(
+                verdict.unrecorded,
+                recorded.doc_min,
+                recorded.body_min,
+                compared=len(functions),
+            )
+        )
+        print(
+            f"\nNot recorded in {path}. Merge each pair, or add its line with a reason:\n"
+        )
+        for pair in verdict.unrecorded:
+            print(_entry_line(Entry(REPORTED, *_pair_names(pair, names), "")))
+        print()
+    if verdict.no_reason:
+        print("Recorded without a reason:\n")
+        for entry in verdict.no_reason:
+            print(_entry_line(entry))
+        print()
+    if verdict.vanished:
+        print("Recorded, but naming a function that does not exist; remove the line:\n")
+        for entry in verdict.vanished:
+            gone = [
+                name
+                for name in (entry.first, entry.second)
+                if name not in names.values()
+            ]
+            print(f"{_entry_line(entry)}    (no function {', '.join(gone)})")
+        print()
+    if verdict.no_longer_reported:
+        print(
+            "Note: recorded as reported, but the comparison no longer reports "
+            "these; remove a line once it is no longer wanted:\n"
+        )
+        for entry in verdict.no_longer_reported:
+            print(_entry_line(entry))
+        print()
+    print(
+        f"check: {len(verdict.unrecorded)} unrecorded, "
+        f"{len(verdict.no_reason)} without a reason, "
+        f"{len(verdict.vanished)} naming nothing, "
+        f"{len(verdict.no_longer_reported)} no longer reported: "
+        f"{'failed' if verdict.failed else 'passed'}"
+    )
+    return 1 if verdict.failed else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run the command line.
 
     Returns:
-        ``0`` when the report or answer was produced, whatever it lists;
-        ``2`` on a configuration error.
+        ``0`` when the report or answer was produced, whatever it lists, or
+        when ``check`` found every reported pair recorded; ``1`` when
+        ``check`` found a disposition missing; ``2`` on a configuration
+        error.
     """
+    for stream in (sys.stdout, sys.stderr):
+        # A function name or a recorded reason can hold a character the
+        # console's encoding lacks; show it escaped instead of failing.
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="backslashreplace")
     options = _parser().parse_args(argv)
+    commands = {"report": _report, "query": _query, "check": _check}
     try:
-        return _report(options) if options.command == "report" else _query(options)
+        return commands[options.command](options)
     except ConfigError as error:
         print(f"find_duplicates: {error}", file=sys.stderr)
         return 2

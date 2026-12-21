@@ -112,7 +112,8 @@ one branch per feature, never committing to the default branch directly
 plan establishes the day-0 essentials per `STANDARDS.md` — README,
 docstrings and type hints with a type checker in CI, a version-pinned
 formatter/linter in CI, unit tests with CI, fuzz tests in CI for code that
-reads outside input, structured logging, and the
+reads outside input, the duplicate-function check in CI, structured logging,
+and the
 self-documenting structure (per-package READMEs + auto-generated code map,
 enforced in CI) — these are never bolted on later. Findings that
 invalidate a plan flow back into the plan (pre-v0) or the issue tracker
@@ -167,7 +168,10 @@ compared by docstring and by body with the rest of the codebase
 (`tools/find_duplicates.py report --changed <range>`), and every pair the
 report lists is merged or written into the verification record as
 deliberate, with the reason. The report never fails a build; an unread
-report is the failure.
+report is the failure. Separately, CI runs the comparison over the whole
+tree on every pull request and fails while a reported pair has no line, with
+its reason, in the repository's recorded-pairs file (`STANDARDS.md`
+CODE-007); a pair the close-out report accepts is added there.
 
 Confirm the fuzz tests (`STANDARDS.md` TST-004): every entry point that
 reads input from outside the program — a file, a network payload, user text

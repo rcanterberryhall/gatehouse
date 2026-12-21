@@ -118,13 +118,15 @@ requirement asks for, the ID rides along bare and the clause is satisfied.
 | CODE-004 | Each project shall declare the code-style standard for its language and follow it (Python: **PEP 8** for style, **PEP 257** for docstring conventions). The pinned toolchain (CODE-003) is the arbiter: where the formatter/linter and the written standard disagree, the tool's output wins — style questions are settled by the tool, never by review debate. | I |
 | CODE-005 | Before a plan is closed (Phase 5), the functions it added or changed shall be compared with the project's existing functions for duplication **by meaning, not only by text**: docstring against docstring and body against body. Each pair the comparison reports is either merged, or recorded in the verification record as a deliberate exception with its reason. The comparison runs on the project's own machines; source is not sent to an outside service unless the sheet's §7 permits it. | I |
 | CODE-006 | Before a new function is written, the existing functions should be queried by the behaviour intended, so that an existing function is used or extended instead of a second one being written. | I |
+| CODE-007 | The duplicate comparison shall run in CI over the whole source tree, and the build shall fail while a reported pair has no recorded disposition: every reported pair is listed, with its reason, in a recorded-pairs file in the repository. The build fails on a missing disposition, never on similarity alone, and fails if any source file could not be compared. | D |
 
 A vendorable reference implementation of the comparison and the query
-(CODE-005/006) for Python lives in
-[`tools/find_duplicates.py`](tools/find_duplicates.py), with adoption steps
-in [`tools/README.md`](tools/README.md).
+(CODE-005/006) and of the CI check (CODE-007) for Python lives in
+[`tools/find_duplicates.py`](tools/find_duplicates.py), whose `check` command
+is the CI gate (CODE-007), with adoption steps in
+[`tools/README.md`](tools/README.md).
 
-### Duplicate functions — CODE-005, CODE-006
+### Duplicate functions — CODE-005, CODE-006, CODE-007
 
 A codebase grows second copies of what it already has in two ways. Someone —
 an engineer, or more often an AI assistant — writes a helper without knowing
@@ -149,13 +151,38 @@ together:
 | different | similar | The same shape with a different purpose — or a docstring that no longer describes its code, which nothing else in these standards detects. |
 | different | different | Unrelated. Not reported. |
 
-**It is a report, not a gate.** Similarity is a judgment: two functions that
-add and remove a row are alike by construction and are not duplicates. So the
-comparison never fails a build. It produces a list that a person reads, and
-the requirement is on the *disposition*: every reported pair is merged or
-written down as deliberate, with the reason, in the verification record. A
-pair dismissed in a sentence is a satisfied requirement; a report nobody
-opened is not.
+**The requirement is on the disposition, never on similarity.** Similarity
+is a judgment: two functions that add and remove a row are alike by
+construction and are not duplicates. So no build fails because two functions
+are alike. What is required is that every reported pair is merged or written
+down as deliberate, with the reason. A pair dismissed in a sentence is a
+satisfied requirement; a report nobody opened is not.
+
+**At close-out it is a report that is read (CODE-005).** The comparison of
+the functions a plan added or changed produces a list, and each pair's
+disposition goes in the verification record. Nothing fails; reading it is
+the requirement.
+
+**In CI it is a gate on the disposition (CODE-007).** The comparison runs
+over the whole tree on every pull request, and the build fails while a
+reported pair is not listed, with its reason, in the recorded-pairs file.
+Adding the line is enough to pass: the gate asks that someone looked, not
+that they merged. It also fails when a source file could not be compared,
+because a check that passes on part of the tree has checked nothing, and
+when a recorded line names a function that no longer exists, so the file
+does not fill with entries nobody can trace to code. The minimums the
+comparison runs at are stated in the file, so changing one is a visible
+edit.
+
+**The gate is a floor, not the whole check.** CI runs the comparison that
+needs no dependency, which finds shared vocabulary. A comparison by a
+language model finds second implementations it misses, and a reader finds
+ones neither reports; a pair found by reading is added to the file by hand.
+The close-out report and the look-up before writing stay as they are.
+
+**Adopting it late.** A project taking the check up after it has code runs
+it once over the whole tree and works through what it lists, merging or
+recording each pair, as its own piece of work. CI starts clean from there.
 
 **Scope it to the change.** At close-out the comparison is limited to pairs
 touching a function the plan added or changed, which keeps the list to what
@@ -430,7 +457,8 @@ as an audit afterwards.
    (DOC-001), type hints with a type checker in CI (CODE-001), a
    version-pinned formatter and linter gate (CODE-003), a test runner in CI
    (TST-001), a fuzz test in CI for each entry point that reads outside
-   input (TST-004), and structured logging (LOG-001).
+   input (TST-004), the duplicate comparison in CI with its recorded-pairs
+   file (CODE-007), and structured logging (LOG-001).
 3. **Phase 4** (ROADMAP.md): PLN-001…003 run continuously through
    execution — the plan is ticked as it is executed, not after.
 4. **Phase 4**: before a new function is written, the existing functions
