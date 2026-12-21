@@ -17,6 +17,7 @@ verification, with the engineer at every gate.
 | [`INTAKE-TEMPLATE.md`](INTAKE-TEMPLATE.md) | The requirements sheet. Copy this to start anything new. |
 | [`ROADMAP.md`](ROADMAP.md) | The six-phase process from idea to verified, merged code. |
 | [`STANDARDS.md`](STANDARDS.md) | Day-0 engineering standards every project inherits: README, docstrings + type hints, pinned format/lint gate, tests + CI, structured logging, a duplicate-function comparison by meaning, self-documenting structure (per-package READMEs + a docstring-generated code map, enforced in CI), branch hygiene (feature branch per feature, `--no-ff` merges, tagged milestones, branches retained as history), plan-ledger discipline (plans ticked as tasks complete, reconciled at close-out), readable cross-references (a cited requirement ID is explained where it is cited, never left bare), and a maintained changelog. |
+| [`CLICK-THROUGH.md`](CLICK-THROUGH.md) | How to test a user interface by using it: the blind pass, the click-through of new controls, and the full sweep before a release. |
 | [`examples/`](examples/) | Filled-out sheets — one New Project, one Feature. |
 | [`tools/`](tools/) | Reference implementations to vendor into new projects (Python): the code-map generator (stdlib-only, plus a theoretical C++ mapping) and the duplicate-function finder. |
 | [`skill/`](skill/) | Optional Claude Code skill: auto-finds the requirements sheet at project start and close-out, and holds the Phase-5 verification gate. |

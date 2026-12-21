@@ -5,6 +5,29 @@ tag they shipped in — the changelog is updated in the same change set that
 makes the change (DOC-009), and each `v0.x` tag is a landmark for tracing a
 behavior back to when it entered (VCS-003).
 
+## [0.5] - 2026-12-21
+
+### Added
+- **UI-001 — a blind pass of the user interface** (`STANDARDS.md`): a
+  project with a user interface is put through a blind pass before each
+  release and after any plan that changes what a first-time user meets. The
+  reviewer, a person or an agent, knows the user's trade, is given real
+  tasks, and has not seen the program, its source, tests, plans or earlier
+  reports. The record states the tasks, who or what drove, the time to each
+  milestone and each goal's result as obvious, found, hard or failed.
+- **UI-002 — new controls are pressed before a plan closes**
+  (`STANDARDS.md`): every control a plan adds or changes is pressed on the
+  built program and its effect seen; the reviewer may know the program.
+- **UI-003 — a full sweep before a release** (`STANDARDS.md`): every
+  pressable control is inventoried from the code, cross-checked against the
+  running program, pressed, and its effect checked.
+- `CLICK-THROUGH.md` — the method for the three passes: keeping a reviewer
+  blind, giving real work, protecting the user's machine, the inventory for
+  a sweep, reporting, and the pitfalls. The three requirements are
+  procedures carried out by a person or an agent; none adds a tool or a CI
+  step. They are placed in ROADMAP Phase 5, the intake template's standards
+  row and the skill.
+
 ## [0.4] - 2026-12-18
 
 ### Added

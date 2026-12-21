@@ -148,7 +148,8 @@ are current.
 *shall* by its declared method — Test, Demonstration, Inspection, or
 Analysis — including the day-0 standards cited in §7: documentation, code
 quality, testing, logging, containerization, version control and plan
-traceability (`STANDARDS.md` families DOC, CODE, TST, LOG, CTR, VCS, PLN).
+traceability, and the user interface where the project has one
+(`STANDARDS.md` families DOC, CODE, TST, UI, LOG, CTR, VCS, PLN).
 Record the result against each ID. Document any *should*
 deviations. Then integrate — the route (merge into the default branch with
 `--no-ff`, or open a pull request for review) is an explicit choice made with
@@ -173,6 +174,16 @@ reads input from outside the program — a file, a network payload, user text
 — has a fuzz test that CI runs and that fails the build on a crash, and the
 verification record lists those entry points, or states that the project has
 none.
+
+Use the program, where it has a user interface (`STANDARDS.md` family UI,
+method in `CLICK-THROUGH.md`). Every control the plan added or changed is
+pressed on the built program and its effect seen before the plan is closed
+(UI-002). If the plan changes what a first-time user meets, and before any
+release, a reviewer who has never seen the program is given real tasks and
+the time and result of each goal is recorded (UI-001). Before a release,
+every control of the program is inventoried and pressed (UI-003). A project
+with no interface states that in the record. None of this runs in CI; a
+person or an agent does it.
 
 **Artifact:** verification record (a checked-off copy of the requirement
 tables is enough), including the disposition of each reported duplicate
