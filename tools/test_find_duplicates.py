@@ -567,5 +567,59 @@ class ChangedTest(TreeCase):
         self.assertIn("git", errors)
 
 
+BOX = '''"""A box."""
+
+
+class Box:
+    """A box with a stored record."""
+
+    @property
+    def width(self):
+        """Width of the box in millimetres, read from the stored record."""
+        record = self._record
+        if record is None:
+            raise ValueError("no record")
+        return record["width"] * 25.4 if record["inch"] else record["width"]
+
+    @width.setter
+    def width(self, value):
+        """Store the width of the box, given in millimetres."""
+        record = self._record
+        if record is None:
+            raise ValueError("no record")
+        record["width"] = value / 25.4 if record["inch"] else value
+'''
+
+
+class IdentityTest(TreeCase):
+    def test_a_name_that_occurs_once_is_the_dotted_name(self) -> None:
+        write(self.root, "alpha.py", ALPHA)
+        self.assertIn("alpha.parse", fd.identities(fd.collect(self.root)))
+
+    def test_a_getter_and_setter_are_numbered_in_line_order(self) -> None:
+        write(self.root, "box.py", BOX)
+        functions = fd.collect(self.root)
+        self.assertEqual(fd.identities(functions), ["box.Box.width", "box.Box.width#2"])
+        self.assertLess(functions[0].line, functions[1].line)
+
+    def test_numbering_follows_line_order_whatever_the_order_given(self) -> None:
+        write(self.root, "box.py", BOX)
+        functions = list(reversed(fd.collect(self.root)))
+        self.assertEqual(fd.identities(functions), ["box.Box.width#2", "box.Box.width"])
+
+    def test_skipped_files_are_listed(self) -> None:
+        write(self.root, "good.py", ALPHA)
+        write(self.root, "bad.py", "def (\n")
+        skipped: list[Path] = []
+        with contextlib.redirect_stderr(io.StringIO()):
+            fd.collect(self.root, skipped=skipped)
+        self.assertEqual([path.name for path in skipped], ["bad.py"])
+
+    def test_a_score_a_rounding_error_under_the_minimum_counts(self) -> None:
+        self.assertEqual(fd.reading(0.8499999999, 0.2, 0.85, 0.85), fd.SAME_JOB)
+        self.assertEqual(fd.reading(0.2, 0.8499999999, 0.85, 0.85), fd.SAME_SHAPE)
+        self.assertIsNone(fd.reading(0.849, 0.849, 0.85, 0.85))
+
+
 if __name__ == "__main__":
     unittest.main()

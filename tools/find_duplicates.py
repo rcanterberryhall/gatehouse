@@ -128,7 +128,12 @@ def _functions_of(
     return found
 
 
-def collect(root: Path, tree: str = "", min_tokens: int = MIN_TOKENS) -> list[Function]:
+def collect(
+    root: Path,
+    tree: str = "",
+    min_tokens: int = MIN_TOKENS,
+    skipped: list[Path] | None = None,
+) -> list[Function]:
     """Read every function and method under a source tree.
 
     A file that cannot be read, parsed or walked is skipped with a warning;
@@ -144,6 +149,8 @@ def collect(root: Path, tree: str = "", min_tokens: int = MIN_TOKENS) -> list[Fu
         tree: Label recorded on each function; the directory's name when
             empty.
         min_tokens: Smallest body, in words, that is kept.
+        skipped: When given, every file that was skipped is appended to
+            it, so a caller that must compare the whole tree can tell.
 
     Returns:
         The functions found, in file then line order.
@@ -169,6 +176,8 @@ def collect(root: Path, tree: str = "", min_tokens: int = MIN_TOKENS) -> list[Fu
             # RecursionError and MemoryError come from source nested too
             # deeply to parse or to walk; their messages can be empty.
             _warn(f"skipped {path}: {error or type(error).__name__}")
+            if skipped is not None:
+                skipped.append(path)
             continue
         found.extend(functions)
     return found
@@ -409,6 +418,44 @@ def key(function: Function) -> str:
     return f"{function.tree}:{function.name}"
 
 
+def identities(functions: list[Function]) -> list[str]:
+    """Name each function so that a recorded pair can refer to it.
+
+    The name is the dotted name. Where one dotted name occurs more than once
+    among the functions given (a property's getter and setter, a
+    redefinition), the occurrences are taken in file and line order and the
+    second onward are numbered: ``m.Box.width``, ``m.Box.width#2``. The name
+    does not hold a line number, so it survives a move within a file.
+
+    Args:
+        functions: The functions of one source tree.
+
+    Returns:
+        One name for each function, in the order given.
+    """
+    places: dict[str, list[int]] = {}
+    for index, function in enumerate(functions):
+        places.setdefault(function.name, []).append(index)
+    names = [function.name for function in functions]
+    for name, indexes in places.items():
+        if len(indexes) == 1:
+            continue
+        indexes.sort(
+            key=lambda index: (functions[index].path.as_posix(), functions[index].line)
+        )
+        for number, index in enumerate(indexes[1:], start=2):
+            names[index] = f"{name}#{number}"
+    return names
+
+
+SCORE_PLACES = 6
+"""Decimal places a score is rounded to before it meets a minimum.
+
+Two ways of computing the same similarity (with and without numpy) differ in
+the last bits; rounding makes a pair at a minimum reported by both or by
+neither."""
+
+
 def reading(
     doc: float | None, body: float, doc_min: float, body_min: float
 ) -> str | None:
@@ -420,8 +467,8 @@ def reading(
         doc_min: Score from which docstrings count as similar.
         body_min: Score from which bodies count as similar.
     """
-    doc_similar = doc is not None and doc >= doc_min
-    body_similar = body >= body_min
+    doc_similar = doc is not None and round(doc, SCORE_PLACES) >= doc_min
+    body_similar = round(body, SCORE_PLACES) >= body_min
     if doc_similar and body_similar:
         return COPY
     if doc_similar:
@@ -442,13 +489,18 @@ def _candidates(
     if hasattr(docs, "shape"):
         import numpy
 
-        hits = numpy.triu((docs >= doc_min) | (bodies >= body_min), 1)
+        hits = numpy.triu(
+            (numpy.round(docs, SCORE_PLACES) >= doc_min)
+            | (numpy.round(bodies, SCORE_PLACES) >= body_min),
+            1,
+        )
         return [(int(row), int(column)) for row, column in numpy.argwhere(hits)]
     return [
         (row, column)
         for row in range(size)
         for column in range(row + 1, size)
-        if docs[row][column] >= doc_min or bodies[row][column] >= body_min
+        if round(docs[row][column], SCORE_PLACES) >= doc_min
+        or round(bodies[row][column], SCORE_PLACES) >= body_min
     ]
 
 
