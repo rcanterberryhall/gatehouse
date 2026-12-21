@@ -621,5 +621,132 @@ class IdentityTest(TreeCase):
         self.assertIsNone(fd.reading(0.849, 0.849, 0.85, 0.85))
 
 
+HEADER = "doc-min: 0.80\nbody-min: 0.85\nmin-tokens: 12\n\n"
+GOOD = (
+    "# Pairs.\n"
+    + HEADER
+    + "reported | b.load | a.load | Siblings: draft | release.\n"
+    + "by-hand | c.find | d.lookup |\n"
+)
+
+
+class RecordedFileTest(TreeCase):
+    def read_bytes(self, data: bytes) -> fd.Recorded:
+        path = self.root.parent / fd.PAIRS_NAME
+        path.write_bytes(data)
+        return fd.read_recorded(path)
+
+    def read(self, text: str) -> fd.Recorded:
+        return self.read_bytes(text.encode("utf-8"))
+
+    def refused(self, text: str, *expected: str) -> None:
+        with self.assertRaises(fd.ConfigError) as caught:
+            self.read(text)
+        for part in expected:
+            self.assertIn(part, str(caught.exception))
+
+    def test_a_file_is_read(self) -> None:
+        recorded = self.read(GOOD)
+        self.assertEqual(
+            (recorded.doc_min, recorded.body_min, recorded.min_tokens),
+            (0.80, 0.85, 12),
+        )
+        self.assertEqual(
+            recorded.entries[0],
+            fd.Entry("reported", "a.load", "b.load", "Siblings: draft | release."),
+        )
+        self.assertEqual(
+            recorded.entries[1], fd.Entry("by-hand", "c.find", "d.lookup", "")
+        )
+        self.assertEqual(recorded.preamble, ["# Pairs."])
+
+    def test_a_byte_order_mark_and_crlf_read_the_same(self) -> None:
+        data = b"\xef\xbb\xbf" + GOOD.replace("\n", "\r\n").encode("utf-8")
+        self.assertEqual(self.read_bytes(data), self.read(GOOD))
+
+    def test_an_entry_without_its_last_bar_has_an_empty_reason(self) -> None:
+        recorded = self.read(HEADER + "by-hand | c.find | d.lookup\n")
+        self.assertEqual(recorded.entries[0].reason, "")
+
+    def test_writing_sorts_and_round_trips(self) -> None:
+        path = self.root.parent / fd.PAIRS_NAME
+        recorded = fd.Recorded(
+            doc_min=0.8,
+            body_min=0.855,
+            min_tokens=12,
+            entries=[
+                fd.Entry("by-hand", "c.find", "d.lookup", ""),
+                fd.Entry("reported", "a.load", "b.load", "Siblings | both."),
+            ],
+            preamble=["# Pairs."],
+        )
+        fd.write_recorded(path, recorded)
+        data = path.read_bytes()
+        text = data.decode("utf-8")
+        self.assertNotIn(b"\r", data)
+        self.assertTrue(text.endswith("d.lookup |\n"))
+        self.assertLess(text.index("a.load"), text.index("c.find"))
+        self.assertIn("doc-min: 0.80\n", text)
+        self.assertIn("body-min: 0.855\n", text)
+        again = fd.read_recorded(path)
+        self.assertEqual(again.entries, sorted(recorded.entries, key=lambda e: e.first))
+        self.assertEqual(
+            (again.doc_min, again.body_min, again.min_tokens, again.preamble),
+            (0.8, 0.855, 12, ["# Pairs."]),
+        )
+
+    def test_a_missing_header_line_is_refused(self) -> None:
+        self.refused("doc-min: 0.80\nbody-min: 0.85\n", "min-tokens")
+
+    def test_a_header_line_given_twice_is_refused(self) -> None:
+        self.refused(HEADER + "doc-min: 0.70\n", "line 5")
+
+    def test_a_header_value_that_is_not_a_number_is_refused(self) -> None:
+        self.refused("doc-min: high\nbody-min: 0.85\nmin-tokens: 12\n", "line 1")
+
+    def test_a_minimum_outside_nought_to_one_is_refused(self) -> None:
+        self.refused("doc-min: 1.5\nbody-min: 0.85\nmin-tokens: 12\n", "line 1")
+        self.refused("doc-min: nan\nbody-min: 0.85\nmin-tokens: 12\n", "line 1")
+
+    def test_a_token_minimum_under_one_is_refused(self) -> None:
+        self.refused("doc-min: 0.8\nbody-min: 0.85\nmin-tokens: 0\n", "line 3")
+
+    def test_an_entry_above_the_header_is_refused(self) -> None:
+        self.refused("reported | a.f | b.f | x\n" + HEADER, "line 1")
+
+    def test_an_unknown_kind_is_refused(self) -> None:
+        self.refused(HEADER + "accepted | a.f | b.f | x\n", "line 5", "accepted")
+
+    def test_an_entry_with_two_parts_is_refused(self) -> None:
+        self.refused(HEADER + "reported | a.f\n", "line 5")
+
+    def test_a_name_holding_a_space_is_refused(self) -> None:
+        self.refused(HEADER + "reported | a f | b.f | x\n", "line 5")
+
+    def test_an_entry_naming_one_function_twice_is_refused(self) -> None:
+        self.refused(HEADER + "reported | a.f | a.f | x\n", "line 5")
+
+    def test_a_comment_below_an_entry_is_refused(self) -> None:
+        self.refused(HEADER + "reported | a.f | b.f | x\n# later\n", "line 6")
+
+    def test_a_line_that_is_neither_is_refused(self) -> None:
+        self.refused(HEADER + "nonsense\n", "line 5")
+
+    def test_a_pair_given_twice_is_refused_naming_both_lines(self) -> None:
+        self.refused(
+            HEADER + "reported | a.f | b.f | x\nby-hand | b.f | a.f | y\n",
+            "line 5",
+            "line 6",
+        )
+
+    def test_bytes_that_are_not_utf8_are_refused(self) -> None:
+        with self.assertRaises(fd.ConfigError):
+            self.read_bytes(b"doc-min: 0.8\xff\n")
+
+    def test_a_directory_is_refused(self) -> None:
+        with self.assertRaises(fd.ConfigError):
+            fd.read_recorded(self.root)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -566,6 +566,201 @@ def pairs(
     )
 
 
+PAIRS_NAME = "duplicate-pairs.txt"
+REPORTED = "reported"
+BY_HAND = "by-hand"
+_HEADER = re.compile(r"^(doc-min|body-min|min-tokens)\s*:\s*(.*)$")
+
+
+@dataclass(frozen=True)
+class Entry:
+    """One pair with a recorded disposition.
+
+    Attributes:
+        kind: ``reported`` for a pair the comparison reports, ``by-hand``
+            for one a person found that it does not.
+        first: The name (see ``identities``) that sorts first.
+        second: The other name.
+        reason: Why the two are not merged; empty until it is written.
+    """
+
+    kind: str
+    first: str
+    second: str
+    reason: str
+
+
+@dataclass
+class Recorded:
+    """What a recorded-pairs file holds.
+
+    Attributes:
+        doc_min: Score from which docstrings count as similar.
+        body_min: Score from which bodies count as similar.
+        min_tokens: Smallest body, in words, that is compared.
+        entries: The recorded pairs.
+        preamble: The comment lines, kept when the file is rewritten.
+    """
+
+    doc_min: float
+    body_min: float
+    min_tokens: int
+    entries: list[Entry]
+    preamble: list[str]
+
+
+def _header_value(name: str, text: str, where: str) -> float | int:
+    """Read one header value, or raise ``ConfigError`` naming the line."""
+    try:
+        if name == "min-tokens":
+            count = int(text)
+            if count < 1:
+                raise ValueError
+            return count
+        value = float(text)
+        if not 0.0 <= value <= 1.0:
+            raise ValueError
+        return value
+    except ValueError:
+        wanted = (
+            "a whole number, 1 or more"
+            if name == "min-tokens"
+            else "a number from 0 to 1"
+        )
+        raise ConfigError(f"{where}: {name} takes {wanted}, not {text!r}") from None
+
+
+def _entry(line: str, where: str) -> Entry:
+    """Read one entry line, or raise ``ConfigError`` naming the line."""
+    parts = [part.strip() for part in line.split("|", 3)]
+    if len(parts) < 3:
+        raise ConfigError(
+            f"{where}: an entry is 'kind | name | name | reason', not {line!r}"
+        )
+    kind, one, two = parts[:3]
+    reason = parts[3] if len(parts) == 4 else ""
+    if kind not in (REPORTED, BY_HAND):
+        raise ConfigError(
+            f"{where}: an entry starts with {REPORTED!r} or {BY_HAND!r}, not {kind!r}"
+        )
+    for name in (one, two):
+        if not name or any(character.isspace() for character in name):
+            raise ConfigError(
+                f"{where}: a function name is not empty and holds no space: {name!r}"
+            )
+    if one == two:
+        raise ConfigError(f"{where}: an entry names two functions, not {one!r} twice")
+    first, second = sorted((one, two))
+    return Entry(kind, first, second, reason)
+
+
+def read_recorded(path: Path) -> Recorded:
+    """Read a recorded-pairs file.
+
+    The file is UTF-8, with or without a byte-order mark and with any line
+    endings. A line starting with ``#`` is a comment and is allowed only
+    above the first entry. Three header lines, ``doc-min``, ``body-min`` and
+    ``min-tokens``, come before the first entry. An entry is
+    ``kind | name | name | reason``; the reason may be empty and may hold a
+    bar.
+
+    Raises:
+        ConfigError: When the file cannot be read or a line is not
+            understood; the message names the file and the line.
+    """
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError) as error:
+        raise ConfigError(f"{path}: cannot be read: {error}") from error
+    header: dict[str, float | int] = {}
+    entries: list[Entry] = []
+    preamble: list[str] = []
+    seen: dict[tuple[str, str], int] = {}
+    for number, raw in enumerate(text.splitlines(), start=1):
+        line = raw.strip()
+        where = f"{path}, line {number}"
+        if not line:
+            continue
+        if line.startswith("#"):
+            if entries:
+                raise ConfigError(
+                    f"{where}: a comment is allowed only above the first entry"
+                )
+            preamble.append(line)
+            continue
+        if "|" in line:
+            if len(header) < 3:
+                raise ConfigError(
+                    f"{where}: doc-min, body-min and min-tokens come before "
+                    "the first entry"
+                )
+            entry = _entry(line, where)
+            names = (entry.first, entry.second)
+            if names in seen:
+                raise ConfigError(
+                    f"{where}: this pair is already recorded on line {seen[names]}"
+                )
+            seen[names] = number
+            entries.append(entry)
+            continue
+        match = _HEADER.match(line)
+        if match is None:
+            raise ConfigError(
+                f"{where}: not a comment, a header line or an entry: {line!r}"
+            )
+        name = match.group(1)
+        if name in header:
+            raise ConfigError(f"{where}: {name} is given twice")
+        if entries:
+            raise ConfigError(f"{where}: {name} comes before the first entry")
+        header[name] = _header_value(name, match.group(2).strip(), where)
+    missing = [
+        name for name in ("doc-min", "body-min", "min-tokens") if name not in header
+    ]
+    if missing:
+        raise ConfigError(f"{path}: no {', '.join(missing)} line")
+    return Recorded(
+        doc_min=float(header["doc-min"]),
+        body_min=float(header["body-min"]),
+        min_tokens=int(header["min-tokens"]),
+        entries=entries,
+        preamble=preamble,
+    )
+
+
+def _minimum(value: float) -> str:
+    """Write a minimum with two decimals when that loses nothing."""
+    short = f"{value:.2f}"
+    return short if float(short) == value else repr(value)
+
+
+def write_recorded(path: Path, recorded: Recorded) -> None:
+    """Write a recorded-pairs file, entries sorted by their two names.
+
+    The same decisions always give the same bytes: comments first, the three
+    header lines, then the entries in name order, UTF-8 with LF endings.
+
+    Raises:
+        ConfigError: When the file cannot be written.
+    """
+    lines = [
+        *recorded.preamble,
+        f"doc-min: {_minimum(recorded.doc_min)}",
+        f"body-min: {_minimum(recorded.body_min)}",
+        f"min-tokens: {recorded.min_tokens}",
+        "",
+    ]
+    for entry in sorted(
+        recorded.entries, key=lambda entry: (entry.first, entry.second)
+    ):
+        line = f"{entry.kind} | {entry.first} | {entry.second} | {entry.reason}"
+        lines.append(line.rstrip())
+    try:
+        path.write_bytes(("\n".join(lines) + "\n").encode("utf-8"))
+    except OSError as error:
+        raise ConfigError(f"{path}: cannot be written: {error}") from error
+
+
 def _git(folder: Path, *arguments: str) -> str:
     """Run git in a folder and return its output.
 
