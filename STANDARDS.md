@@ -239,6 +239,63 @@ an entry point is planted and the build is shown to fail, the same way a
 lint violation is shown to fail the build (CODE-003). A fuzz step that has
 never been seen to fail has not been shown to work.
 
+## User interface — UI
+
+These bind every project that has a user interface — desktop, web or
+terminal. A project with none states that in its verification record.
+
+They are procedures, not tooling. Nothing here runs in CI: a person or an
+agent uses the built program and records what happened, and the requirement
+is verified by **Demonstration** from that record.
+
+| ID | Requirement | Verify |
+|---|---|---|
+| UI-001 | A project with a user interface shall be put through a blind pass before each release and after any plan that changes what a first-time user meets. The reviewer, a person or an agent, knows the user's trade and is given real tasks in the user's words, and has not seen the program, its source, its tests, its plans or any earlier report. The verification record states the tasks, who or what drove, the time to each milestone, and each goal's result as obvious, found, hard or failed. | D |
+| UI-002 | Every control a plan adds or changes shall be pressed on the built program, and its effect seen, before the plan is closed. The reviewer may know the program. "No error" is not a result: the record states for each control whether it worked, refused with a correct reason, did nothing, or did something else. | D |
+| UI-003 | Before each release, every pressable control of the program shall be inventoried and pressed on the built program, and its effect checked. The inventory is derived from the code and cross-checked against the running program, so that controls built at run time are not missed. The record states for each control whether it worked, refused with a correct reason, did nothing, raised an error, did something else, or was not reached. | D |
+
+The method for all three — how a reviewer is kept blind, what tasks to give,
+how the user's machine is protected, how a run is reported — is in
+[`CLICK-THROUGH.md`](CLICK-THROUGH.md). The guide is advice; the three rows
+are the requirements.
+
+### Using the program — UI-001, UI-002, UI-003
+
+A program can pass every unit test, every review and every gate while a
+first-time user cannot finish a basic task, a button does nothing, and text
+is unreadable on screen. Tests check what their author thought to check, in
+an environment that is not the user's screen. The only way to learn what the
+user meets is to use the built program.
+
+The three passes find different things, and none replaces another:
+
+| Pass | Who drives | Finds | Misses |
+|---|---|---|---|
+| Blind pass (UI-001) | A reviewer who knows the user's trade and has never seen the program | Dead ends, missing capabilities, wording nobody outside the team understands, how long a first task really takes | Controls the tasks never lead to |
+| Click-through of new controls (UI-002) | A reviewer given the plan's list of what it added or changed | Whether the plan's own features work on the built program | Everything outside the list, and whatever a knowledgeable driver steps around without noticing |
+| Full sweep (UI-003) | An inventory of every pressable control, each one pressed | Controls that do nothing, refuse silently, or do something other than their label | Whether anyone can find or understand them |
+
+**Blind means blind (UI-001).** A reviewer who has read the source, the
+plans or an earlier report knows where to look, and finishes the task
+without meeting the faults a newcomer meets. The same reviewer cannot be
+blind twice: each blind pass uses a reviewer that has not seen the program.
+A person and an agent are equally acceptable; the record says which.
+
+**New controls are pressed before the plan closes (UI-002).** This pass need
+not be blind — its question is whether what the plan built works, not whether
+it can be found. It is part of finishing the plan, alongside the plan ledger
+and the duplicate report.
+
+**A release is preceded by the whole program (UI-003).** A plan's
+click-through covers what that plan touched. Controls no recent plan touched
+break too, through a change beside them, and only an inventory of every
+control finds one that nobody was looking at.
+
+**What is found is a defect like any other.** A fault seen on screen that the
+test suite did not catch is fixed with a test that reproduces it, the rule
+for every bug fix (TST-003). The fix is rebuilt and looked at on screen
+again before it is called done.
+
 ## Logging & observability — LOG
 
 | ID | Requirement | Verify |
@@ -387,5 +444,10 @@ as an audit afterwards.
    changed are compared with the existing ones and every reported pair is
    merged or recorded as deliberate (CODE-005); each entry point that reads
    outside input is confirmed to have its fuzz test, or the record states
-   the project has none (TST-004); and the plan ledger is
+   the project has none (TST-004); every control the plan added or changed
+   is pressed on the built program (UI-002); and the plan ledger is
    reconciled (PLN-004) before the sheet is marked *Implemented*.
+7. **Before a release**, and after any plan that changes what a first-time
+   user meets, a project with a user interface is put through a blind pass
+   (UI-001); before a release every control of the program is pressed and
+   its effect checked (UI-003).

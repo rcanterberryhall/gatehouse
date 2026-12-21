@@ -85,6 +85,29 @@ project has none.
 | "It only reads our own files" | A file on disk is outside input; the tool does not control what is in it. |
 | "The fuzz run is slow" | The pull-request budget is yours to set; the rule is that it runs and fails the build. |
 
+## User interface (plan close-out, before a release)
+
+Where the project has a user interface, it is tested by using the built
+program, by a person or an agent. Nothing here runs in CI.
+
+- Before a plan is closed, press every control it added or changed and see
+  the effect (gatehouse `STANDARDS.md` UI-002).
+- After a plan that changes what a first-time user meets, and before any
+  release, run a blind pass: a reviewer who has never seen the program, its
+  source, tests, plans or earlier reports is given real tasks in the user's
+  words, and the time and result of each goal is recorded (UI-001). Dispatch
+  a fresh agent for it, or ask a person; a reviewer that has seen the
+  program is no longer blind.
+- Before a release, inventory every control and press each one (UI-003).
+
+The method is in gatehouse `CLICK-THROUGH.md`.
+
+| Excuse | Reality |
+|---|---|
+| "The tests cover the dialog" | Tests run where fonts, focus and window activation differ from the screen. The fault is seen on screen or not at all. |
+| "I know the program, I'll do the blind pass" | Then it is not blind. You will step around what a newcomer falls into. |
+| "It did not raise an error" | No error is not a result. State what the control did. |
+
 ## Plan ledger (Phase 4 continuous, Phase 5 gate)
 
 Tick a plan's task boxes **as you execute it** — when the task's commit
