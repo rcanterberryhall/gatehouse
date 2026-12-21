@@ -1,0 +1,18 @@
+# Duplicate-function pairs with a recorded disposition.
+# kind | name | name | reason
+#   reported: a pair the comparison reports.
+#   by-hand:  a pair found by reading, which the comparison does not report.
+# A reason says why the two are not merged. Comments stay above the entries.
+doc-min: 0.80
+body-min: 0.85
+min-tokens: 12
+
+reported | test_find_duplicates.CheckTest.test_a_pair_added_by_hand_is_never_noted | test_find_duplicates.CheckTest.test_a_pair_no_longer_reported_is_noted | Two tests of one rule from either side: the same entry as reported is noted, as by-hand it is not.
+reported | test_find_duplicates.CollectTest.test_build_and_hidden_folders_are_not_walked | test_find_duplicates.CollectTest.test_function_without_docstring_has_empty_doc | Unrelated tests that each write two files and collect; the shared lines are fixture setup.
+reported | test_find_duplicates.IdentityTest.test_a_getter_and_setter_are_numbered_in_line_order | test_find_duplicates.IdentityTest.test_numbering_follows_line_order_whatever_the_order_given | The same fixture read in file order and in reverse; each asserts a different numbering.
+reported | test_find_duplicates.RecordedFileTest.test_a_comment_below_an_entry_is_refused | test_find_duplicates.RecordedFileTest.test_a_name_holding_a_space_is_refused | One-line refusal tests; each names a different malformed line.
+reported | test_find_duplicates.RecordedFileTest.test_a_header_value_that_is_not_a_number_is_refused | test_find_duplicates.RecordedFileTest.test_a_minimum_outside_nought_to_one_is_refused | One-line refusal tests; each names a different bad header value.
+reported | test_find_duplicates.RecordedFileTest.test_a_name_holding_a_space_is_refused | test_find_duplicates.RecordedFileTest.test_a_pair_given_twice_is_refused_naming_both_lines | One-line refusal tests; each names a different malformed line.
+reported | test_find_duplicates.RecordedFileTest.test_a_name_holding_a_space_is_refused | test_find_duplicates.RecordedFileTest.test_an_entry_naming_one_function_twice_is_refused | One-line refusal tests; each names a different malformed line.
+reported | test_fuzz_tools._check_code_map_source | test_fuzz_tools.check_code_map_readme | The README check runs a clean --init first and allows exit 1; the shared part is three lines of setup.
+reported | test_gen_code_map.GenCodeMapTest.test_damaged_marker_is_config_error | test_gen_code_map.GenCodeMapTest.test_regenerate_restores_clean_and_preserves_narrative | Each edits a README and reruns the generator to assert a different outcome.

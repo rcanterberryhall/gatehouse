@@ -5,6 +5,35 @@ tag they shipped in — the changelog is updated in the same change set that
 makes the change (DOC-009), and each `v0.x` tag is a landmark for tracing a
 behavior back to when it entered (VCS-003).
 
+## [0.6] - 2026-12-21
+
+### Added
+- **CODE-007 — the duplicate comparison runs in CI and gates on the
+  disposition** (`STANDARDS.md`): the comparison runs over the whole source
+  tree, and the build fails while a reported pair is not listed, with its
+  reason, in a recorded-pairs file in the repository. The build fails on a
+  missing disposition, never on similarity alone, and fails if any source
+  file could not be compared. The close-out comparison of a plan's own
+  functions (CODE-005) stays a report that is read.
+- `tools/find_duplicates.py check` — the CI gate. It compares the whole
+  tree on the lexical backend at the minimums stated in
+  `duplicate-pairs.txt` and exits 1 for a reported pair with no entry, an
+  entry with no reason, or an entry naming a function that does not exist;
+  an entry whose pair is no longer reported is noted and left. A source file
+  that could not be parsed is exit 2. `check --add` writes unrecorded pairs
+  into the file with empty reasons. Functions are named by dotted name, with
+  a repeated name numbered (`m.Box.width#2`).
+- `duplicate-pairs.txt` for this repository's own `tools/`, and the check in
+  CI.
+- The recorded-pairs reader is fuzz tested with the other entry points
+  (`tools/test_fuzz_tools.py`).
+
+### Changed
+- `tools/find_duplicates.py` rounds a score to six decimal places before it
+  is compared with a minimum, in `report` as in `check`, so a pair at a
+  minimum is reported the same with and without numpy. A pair within a
+  millionth of a minimum can appear in a report where it did not before.
+
 ## [0.5] - 2026-12-21
 
 ### Added

@@ -60,6 +60,11 @@ reason (CODE-005). `python tools/find_duplicates.py report --src-root <src>
 --changed <base>...HEAD`. The report is not a gate and never fails; reading
 it is the requirement.
 
+CI also runs the comparison over the whole tree and fails while a reported
+pair has no line, with its reason, in `duplicate-pairs.txt` (CODE-007).
+When it fails, merge the pair or add the line it prints and write the
+reason; do not raise the minimums to make it pass.
+
 | Excuse | Reality |
 |---|---|
 | "I'll just write the helper, it's five lines" | Five lines that already exist under another name. The query takes seconds. |

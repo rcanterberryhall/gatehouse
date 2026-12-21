@@ -6,7 +6,8 @@ DOC-006), a code map derived from those docstrings rather than hand-edited
 (DOC-007), and CI enforcement so it cannot drift from the code (DOC-008).
 And for the duplicate-function standards: a comparison by meaning before a
 plan closes (CODE-005) and a look-up before a new function is written
-(CODE-006).
+(CODE-006), and a check in CI that fails while a reported pair has no
+recorded disposition (CODE-007).
 And for the fuzz-testing standards: a fuzz test in CI for every entry point
 that reads outside input (TST-004), with each failing input kept as a
 regression case (TST-005).
@@ -246,6 +247,73 @@ The query scores the text against each function's docstring and its body
 and keeps the better. Use the model backend for it: a description rarely
 shares words with the code it describes.
 
+### The check for CI
+
+```
+python tools/find_duplicates.py check --src-root src/yourpkg
+```
+
+`check` fails a build while a reported pair has no recorded disposition
+(`STANDARDS.md` CODE-007). It compares the whole tree on the lexical
+backend, needs nothing installed, and writes no cache. It reads
+`duplicate-pairs.txt` from the working directory, or the file `--pairs`
+names:
+
+```
+# Duplicate-function pairs with a recorded disposition.
+doc-min: 0.80
+body-min: 0.85
+min-tokens: 12
+
+reported | pkg.a.load | pkg.b.load | Siblings: one reads the draft, one the release.
+by-hand  | pkg.c.find | pkg.d.lookup | Same lookup; merged when the d package is retired.
+```
+
+- The three header lines are required, and `check` compares at those
+  values. It takes no threshold options: changing a minimum is an edit to
+  the file.
+- An entry is `kind | name | name | reason`. `reported` is a pair the
+  comparison reports; `by-hand` is one a person found that it does not.
+- A name is the function's dotted name. Where a name occurs more than once
+  in the tree (a property's getter and setter), the second onward are
+  numbered in file and line order: `m.Box.width`, `m.Box.width#2`. `check`
+  prints the line to add for each unrecorded pair, so the names need not be
+  worked out by hand.
+- The reason is free text and may not be empty.
+- `#` starts a comment. Comments are allowed only above the first entry:
+  `check --add` rewrites the file with its entries in name order, and a
+  comment among them would have no place to go. A note about one pair
+  belongs in that pair's reason.
+
+| What `check` finds | Exit |
+|---|---|
+| A reported pair with no entry | 1 |
+| An entry with an empty reason | 1 |
+| An entry naming a function that does not exist | 1 |
+| A `reported` entry whose functions exist but are no longer reported | 0, listed as a note |
+| Nothing | 0 |
+| A source file that could not be parsed; a missing or malformed file | 2 |
+
+An entry whose pair has dropped under a minimum is noted and left, so a
+score that crosses the line by a hundredth fails no build in either
+direction. An entry for a function that is gone names nothing and fails
+until it is removed.
+
+`check --add` writes each unrecorded pair into the file with an empty
+reason, creating the file if there is none, and still exits 1 until the
+reasons are written.
+
+In CI:
+
+```yaml
+      - name: Duplicate-function check
+        run: python tools/find_duplicates.py check --src-root src/yourpkg
+```
+
+Run it with an interpreter that can parse every file in the tree. A file
+written in newer syntax than the interpreter knows is a configuration
+error, exit 2, where `report` only warns and skips it.
+
 ### Adopting it in a new project
 
 1. Copy `find_duplicates.py` into your repo (conventionally `tools/` or
@@ -260,6 +328,9 @@ shares words with the code it describes.
    put each pair's disposition in the verification record (CODE-005).
 5. Tell the AI assistant, in the project's instructions, to run `query`
    before writing a new function (CODE-006).
+6. Run `check --add` once. Merge each pair it lists or write its reason in
+   `duplicate-pairs.txt`, commit the file, and add the CI step (CODE-007).
+   On a tree of several hundred functions expect a few dozen pairs.
 
 ### Limits
 
