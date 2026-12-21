@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import os
 import shutil
 import subprocess
 import sys
@@ -955,6 +956,46 @@ class CheckTest(TreeCase):
         with contextlib.chdir(self.root.parent):
             code, _, _ = run("check", "--src-root", str(self.root))
         self.assertEqual(code, 0)
+
+    def test_a_name_the_file_cannot_hold_is_a_configuration_error(self) -> None:
+        write(self.root, "my dir/mod.py", TALLY)
+        for extra in ((), ("--add",)):
+            self.file.unlink(missing_ok=True)
+            if not extra:
+                self.record(PAIR)
+            before = self.file.read_bytes() if self.file.exists() else None
+            code, _, errors = self.check(*extra)
+            self.assertEqual(code, 2)
+            self.assertIn("my dir", errors)
+            self.assertIn("space", errors)
+            after = self.file.read_bytes() if self.file.exists() else None
+            self.assertEqual(after, before)
+
+    def test_a_folder_named_like_a_source_file_is_not_a_skipped_file(self) -> None:
+        (self.root / "odd.py").mkdir()
+        self.record(PAIR)
+        self.assertEqual(self.check()[0], 0)
+
+    def test_text_the_console_cannot_show_is_escaped_not_a_traceback(self) -> None:
+        self.record(PAIR + "reported | gone.f | one.tally | r\u2192\u4e2d\n")
+        done = subprocess.run(
+            [
+                sys.executable,
+                str(Path(fd.__file__)),
+                "check",
+                "--src-root",
+                str(self.root),
+                "--pairs",
+                str(self.file),
+            ],
+            capture_output=True,
+            env={**os.environ, "PYTHONIOENCODING": "ascii"},
+            check=False,
+        )
+        self.assertEqual(done.returncode, 1)
+        self.assertNotIn(b"Traceback", done.stderr)
+        self.assertIn(b"1 naming nothing", done.stdout)
+        self.assertIn(b"\\u2192", done.stdout)
 
     def test_check_writes_no_cache(self) -> None:
         self.record(PAIR)

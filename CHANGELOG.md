@@ -28,11 +28,17 @@ behavior back to when it entered (VCS-003).
 - The recorded-pairs reader is fuzz tested with the other entry points
   (`tools/test_fuzz_tools.py`).
 
+### Fixed
+- `tools/find_duplicates.py` shows a character the console's encoding lacks
+  as an escape, where printing it ended in a traceback, and no longer counts
+  a folder named like a source file as a file it could not read.
+
 ### Changed
 - `tools/find_duplicates.py` rounds a score to six decimal places before it
   is compared with a minimum, in `report` as in `check`, so a pair at a
-  minimum is reported the same with and without numpy. A pair within a
-  millionth of a minimum can appear in a report where it did not before.
+  minimum is reported the same with and without numpy. A pair within half
+  a millionth under a minimum can appear in a report where it did not
+  before.
 
 ## [0.5] - 2026-12-21
 

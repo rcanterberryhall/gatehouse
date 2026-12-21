@@ -283,7 +283,9 @@ by-hand  | pkg.c.find | pkg.d.lookup | Same lookup; merged when the d package is
 - `#` starts a comment. Comments are allowed only above the first entry:
   `check --add` rewrites the file with its entries in name order, and a
   comment among them would have no place to go. A note about one pair
-  belongs in that pair's reason.
+  belongs in that pair's reason. When the file is rewritten the comments are
+  kept, in order, above the header lines; blank lines and column padding are
+  not kept.
 
 | What `check` finds | Exit |
 |---|---|
@@ -292,7 +294,7 @@ by-hand  | pkg.c.find | pkg.d.lookup | Same lookup; merged when the d package is
 | An entry naming a function that does not exist | 1 |
 | A `reported` entry whose functions exist but are no longer reported | 0, listed as a note |
 | Nothing | 0 |
-| A source file that could not be parsed; a missing or malformed file | 2 |
+| A source file that could not be parsed; a missing or malformed file; `--src-root` that is not a folder; a file or folder name holding a space or a bar | 2 |
 
 An entry whose pair has dropped under a minimum is noted and left, so a
 score that crosses the line by a hundredth fails no build in either
@@ -313,6 +315,24 @@ In CI:
 Run it with an interpreter that can parse every file in the tree. A file
 written in newer syntax than the interpreter knows is a configuration
 error, exit 2, where `report` only warns and skips it.
+
+What to expect of it:
+
+- **Time.** With the standard library alone it takes about 18 seconds for
+  800 functions and grows with the square of the count; with numpy
+  installed, about a second.
+- **Names follow the layout.** A function is named from its file's path
+  under `--src-root`, so point `--src-root` at the same folder in CI as on
+  a workstation. A function in an `__init__.py` directly under the root is
+  named after the root folder itself.
+- **Numbers can shift.** Where two functions share a dotted name, adding a
+  third above them, or one of them growing past `min-tokens`, renumbers
+  them. The old entry then names the wrong function or none; the check
+  fails and prints the line to record.
+- **Not every function is compared.** A function shorter than `min-tokens`
+  words, a special method, a nested function, and a function defined under
+  an `if` or a `try` are left out, as they are in `report`. "The whole
+  tree" means every file, not every definition.
 
 ### Adopting it in a new project
 
@@ -375,12 +395,14 @@ exits 2. Committing the corpus then exposed a second: the duplicate finder's
   a temporary source tree, calls the tool through its public entry point,
   and asserts the outcome is one the tool documents: `collect` returns a
   list; `find_duplicates report` returns 0; `changed_names` returns a set
-  when given the payload as the diff git printed; `gen_code_map` returns 0 or 2
+  when given the payload as the diff git printed; `read_recorded` accepts
+  or refuses the payload as a recorded-pairs file, and what it accepts
+  reads the same after `write_recorded` rewrites it; `gen_code_map` returns 0 or 2
   with the payload as a module or a package `__init__.py`, and 0, 1 or 2
   with the payload as a package README. An exception escaping the tool fails
   the check.
 - **Budget.** 200 generated payloads per test and 5 seconds per payload,
-  about twelve seconds in all. A payload that returns after more than 5
+  under half a minute in all. A payload that returns after more than 5
   seconds is reported as a failure. One that never returns is not seen by
   Hypothesis, which measures a call only once it ends; the CI job's
   `timeout-minutes` cuts that run off and fails the build.

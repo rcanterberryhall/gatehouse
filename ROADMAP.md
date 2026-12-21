@@ -112,7 +112,8 @@ one branch per feature, never committing to the default branch directly
 plan establishes the day-0 essentials per `STANDARDS.md` — README,
 docstrings and type hints with a type checker in CI, a version-pinned
 formatter/linter in CI, unit tests with CI, fuzz tests in CI for code that
-reads outside input, structured logging, and the
+reads outside input, the duplicate-function check in CI, structured logging,
+and the
 self-documenting structure (per-package READMEs + auto-generated code map,
 enforced in CI) — these are never bolted on later. Findings that
 invalidate a plan flow back into the plan (pre-v0) or the issue tracker

@@ -84,6 +84,8 @@ def _source_files(root: Path) -> list[Path]:
         parts = path.relative_to(root).parts[:-1]
         if any(part in SKIPPED_DIRECTORIES or part.startswith(".") for part in parts):
             continue
+        if path.is_dir():
+            continue
         found.append(path)
     return found
 
@@ -1153,10 +1155,23 @@ def _check(options: argparse.Namespace) -> int:
             "check compares the whole tree; run it with an interpreter that can "
             "parse these files"
         )
+    names = dict(zip(map(id, functions), identities(functions), strict=True))
+    unusable = sorted(
+        {
+            str(function.path)
+            for function in functions
+            if any(c.isspace() or c == "|" for c in names[id(function)])
+        }
+    )
+    if unusable:
+        raise ConfigError(
+            "a function is named from its file's path, and a name holding a space "
+            "or a bar cannot be written in the recorded-pairs file; rename: "
+            + ", ".join(unusable)
+        )
     found = pairs(
         functions, LexicalBackend(), Cache(None), recorded.doc_min, recorded.body_min
     )
-    names = dict(zip(map(id, functions), identities(functions), strict=True))
     verdict = examine(functions, found, recorded)
     if options.add:
         added = [
@@ -1225,6 +1240,11 @@ def main(argv: list[str] | None = None) -> int:
         ``check`` found a disposition missing; ``2`` on a configuration
         error.
     """
+    for stream in (sys.stdout, sys.stderr):
+        # A function name or a recorded reason can hold a character the
+        # console's encoding lacks; show it escaped instead of failing.
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="backslashreplace")
     options = _parser().parse_args(argv)
     commands = {"report": _report, "query": _query, "check": _check}
     try:
