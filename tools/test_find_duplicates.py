@@ -664,6 +664,12 @@ class RecordedFileTest(TreeCase):
         data = b"\xef\xbb\xbf" + GOOD.replace("\n", "\r\n").encode("utf-8")
         self.assertEqual(self.read_bytes(data), self.read(GOOD))
 
+    def test_entries_are_read_in_name_order_whatever_the_file_order(self) -> None:
+        recorded = self.read(
+            HEADER + "reported | c.f | d.f | x\nreported | b.f | a.f | y\n"
+        )
+        self.assertEqual([entry.first for entry in recorded.entries], ["a.f", "c.f"])
+
     def test_an_entry_without_its_last_bar_has_an_empty_reason(self) -> None:
         recorded = self.read(HEADER + "by-hand | c.find | d.lookup\n")
         self.assertEqual(recorded.entries[0].reason, "")

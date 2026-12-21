@@ -664,6 +664,9 @@ def read_recorded(path: Path) -> Recorded:
     ``kind | name | name | reason``; the reason may be empty and may hold a
     bar.
 
+    The entries are returned in name order whatever their order in the
+    file, so a file reads the same before and after it is rewritten.
+
     Raises:
         ConfigError: When the file cannot be read or a line is not
             understood; the message names the file and the line.
@@ -723,7 +726,7 @@ def read_recorded(path: Path) -> Recorded:
         doc_min=float(header["doc-min"]),
         body_min=float(header["body-min"]),
         min_tokens=int(header["min-tokens"]),
-        entries=entries,
+        entries=sorted(entries, key=lambda entry: (entry.first, entry.second)),
         preamble=preamble,
     )
 
