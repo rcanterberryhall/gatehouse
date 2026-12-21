@@ -954,6 +954,23 @@ def _parser() -> argparse.ArgumentParser:
     )
     query.add_argument("--top", type=int, default=10)
     query.add_argument("text")
+    check = commands.add_parser(
+        "check",
+        help="fail when a reported pair has no recorded disposition (for CI)",
+    )
+    check.add_argument(
+        "--src-root", type=Path, required=True, help="the project's source tree"
+    )
+    check.add_argument(
+        "--pairs",
+        type=Path,
+        help=f"the recorded-pairs file (default {PAIRS_NAME} in the working directory)",
+    )
+    check.add_argument(
+        "--add",
+        action="store_true",
+        help="add each unrecorded pair to the file with an empty reason",
+    )
     return parser
 
 
@@ -1021,16 +1038,197 @@ def _query(options: argparse.Namespace) -> int:
     return 0
 
 
+@dataclass
+class Verdict:
+    """What comparing the reported pairs with the recorded ones found.
+
+    Attributes:
+        unrecorded: Reported pairs with no entry.
+        no_reason: Entries whose reason is empty.
+        vanished: Entries naming a function that does not exist.
+        no_longer_reported: ``reported`` entries whose functions both exist
+            and whose pair the comparison no longer reports.
+    """
+
+    unrecorded: list[Pair]
+    no_reason: list[Entry]
+    vanished: list[Entry]
+    no_longer_reported: list[Entry]
+
+    @property
+    def failed(self) -> bool:
+        """Whether a disposition is missing or names nothing."""
+        return bool(self.unrecorded or self.no_reason or self.vanished)
+
+
+def _pair_names(pair: Pair, names: dict[int, str]) -> tuple[str, str]:
+    """Return a pair's two function names in sorted order."""
+    first, second = sorted((names[id(pair.a)], names[id(pair.b)]))
+    return first, second
+
+
+def examine(
+    functions: list[Function], found: list[Pair], recorded: Recorded
+) -> Verdict:
+    """Compare the pairs the comparison reports with the recorded ones.
+
+    An entry that names a function that does not exist is listed as vanished
+    and nowhere else: it names nothing, so nothing more can be said of it. A
+    ``by-hand`` entry is never listed as no longer reported, since the
+    comparison was never expected to report it.
+
+    Args:
+        functions: The functions of the tree, as ``collect`` returned them.
+        found: The pairs ``pairs`` reported for those functions.
+        recorded: The recorded-pairs file.
+    """
+    names = dict(zip(map(id, functions), identities(functions), strict=True))
+    existing = set(names.values())
+    reported = {_pair_names(pair, names): pair for pair in found}
+    entered = {(entry.first, entry.second) for entry in recorded.entries}
+    verdict = Verdict(
+        unrecorded=[
+            pair for pair_names, pair in reported.items() if pair_names not in entered
+        ],
+        no_reason=[],
+        vanished=[],
+        no_longer_reported=[],
+    )
+    for entry in recorded.entries:
+        if entry.first not in existing or entry.second not in existing:
+            verdict.vanished.append(entry)
+            continue
+        if not entry.reason:
+            verdict.no_reason.append(entry)
+        if entry.kind == REPORTED and (entry.first, entry.second) not in reported:
+            verdict.no_longer_reported.append(entry)
+    return verdict
+
+
+_NEW_FILE = [
+    "# Duplicate-function pairs with a recorded disposition.",
+    "# kind | name | name | reason",
+    "#   reported: a pair the comparison reports.",
+    "#   by-hand:  a pair found by reading, which the comparison does not report.",
+    "# A reason says why the two are not merged. Comments stay above the entries.",
+]
+
+
+def _entry_line(entry: Entry) -> str:
+    """Show an entry as its line in the file."""
+    return f"{entry.kind} | {entry.first} | {entry.second} | {entry.reason}".rstrip()
+
+
+def _check(options: argparse.Namespace) -> int:
+    """Run the ``check`` command.
+
+    Returns:
+        ``0`` when every reported pair has a recorded disposition; ``1``
+        when a pair is unrecorded, an entry has no reason, or an entry names
+        a function that does not exist.
+
+    Raises:
+        ConfigError: When the tree could not be compared whole or the
+            recorded-pairs file cannot be used.
+    """
+    if not options.src_root.is_dir():
+        raise ConfigError(f"--src-root is not a folder: {options.src_root}")
+    path: Path = options.pairs or Path(PAIRS_NAME)
+    if path.exists() or path.is_symlink():
+        recorded = read_recorded(path)
+    elif options.add:
+        recorded = Recorded(DOC_MIN, BODY_MIN, MIN_TOKENS, [], list(_NEW_FILE))
+    else:
+        raise ConfigError(
+            f"{path}: no recorded-pairs file; run 'check --add' once to create it"
+        )
+    skipped: list[Path] = []
+    functions = collect(
+        options.src_root, min_tokens=recorded.min_tokens, skipped=skipped
+    )
+    if skipped:
+        listed = ", ".join(str(file) for file in skipped)
+        raise ConfigError(
+            f"{len(skipped)} source file(s) could not be read or parsed: {listed}. "
+            "check compares the whole tree; run it with an interpreter that can "
+            "parse these files"
+        )
+    found = pairs(
+        functions, LexicalBackend(), Cache(None), recorded.doc_min, recorded.body_min
+    )
+    names = dict(zip(map(id, functions), identities(functions), strict=True))
+    verdict = examine(functions, found, recorded)
+    if options.add:
+        added = [
+            Entry(REPORTED, *_pair_names(pair, names), "")
+            for pair in verdict.unrecorded
+        ]
+        if added or not path.exists():
+            recorded.entries = recorded.entries + added
+            write_recorded(path, recorded)
+        print(f"{len(added)} added to {path}; write a reason on each new line.")
+        verdict = examine(functions, found, recorded)
+    if verdict.unrecorded:
+        sys.stdout.write(
+            render(
+                verdict.unrecorded,
+                recorded.doc_min,
+                recorded.body_min,
+                compared=len(functions),
+            )
+        )
+        print(
+            f"\nNot recorded in {path}. Merge each pair, or add its line with a reason:\n"
+        )
+        for pair in verdict.unrecorded:
+            print(_entry_line(Entry(REPORTED, *_pair_names(pair, names), "")))
+        print()
+    if verdict.no_reason:
+        print("Recorded without a reason:\n")
+        for entry in verdict.no_reason:
+            print(_entry_line(entry))
+        print()
+    if verdict.vanished:
+        print("Recorded, but naming a function that does not exist; remove the line:\n")
+        for entry in verdict.vanished:
+            gone = [
+                name
+                for name in (entry.first, entry.second)
+                if name not in names.values()
+            ]
+            print(f"{_entry_line(entry)}    (no function {', '.join(gone)})")
+        print()
+    if verdict.no_longer_reported:
+        print(
+            "Note: recorded as reported, but the comparison no longer reports "
+            "these; remove a line once it is no longer wanted:\n"
+        )
+        for entry in verdict.no_longer_reported:
+            print(_entry_line(entry))
+        print()
+    print(
+        f"check: {len(verdict.unrecorded)} unrecorded, "
+        f"{len(verdict.no_reason)} without a reason, "
+        f"{len(verdict.vanished)} naming nothing, "
+        f"{len(verdict.no_longer_reported)} no longer reported: "
+        f"{'failed' if verdict.failed else 'passed'}"
+    )
+    return 1 if verdict.failed else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run the command line.
 
     Returns:
-        ``0`` when the report or answer was produced, whatever it lists;
-        ``2`` on a configuration error.
+        ``0`` when the report or answer was produced, whatever it lists, or
+        when ``check`` found every reported pair recorded; ``1`` when
+        ``check`` found a disposition missing; ``2`` on a configuration
+        error.
     """
     options = _parser().parse_args(argv)
+    commands = {"report": _report, "query": _query, "check": _check}
     try:
-        return _report(options) if options.command == "report" else _query(options)
+        return commands[options.command](options)
     except ConfigError as error:
         print(f"find_duplicates: {error}", file=sys.stderr)
         return 2

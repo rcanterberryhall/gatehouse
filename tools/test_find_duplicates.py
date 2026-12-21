@@ -754,5 +754,235 @@ class RecordedFileTest(TreeCase):
             fd.read_recorded(self.root)
 
 
+TALLY = '''"""Tally module."""
+
+
+def tally(values, limit):
+    """Add up what is over the limit."""
+    total = 0
+    for value in values:
+        if value > limit:
+            total += value - limit
+    return total
+'''
+
+NEAR_TALLY = TALLY.replace(
+    "total += value - limit", "total += value - limit - 1"
+).replace("Add up what is over the limit.", "Add up what is over the limit, less one.")
+
+FEED = '''"""Feed module."""
+
+
+def feed(cats, bowls, amount):
+    """Share food between the cats."""
+    served = {}
+    for cat, bowl in zip(cats, bowls):
+        served[cat] = bowl.fill(amount / len(cats))
+    return served
+
+
+def groom(cats, brushes, minutes):
+    """Brush every cat for its share of the time."""
+    done = []
+    for cat, brush in zip(cats, brushes):
+        done.append(brush.stroke(cat, minutes // len(cats)))
+    return sorted(done)
+'''
+
+PAIR = "reported | one.tally | two.tally | Two tallies kept apart on purpose.\n"
+
+
+class CheckTest(TreeCase):
+    """One reported pair: ``one.tally`` and its copy ``two.tally``."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        write(self.root, "one.py", TALLY)
+        write(self.root, "two.py", TALLY)
+        write(self.root, "other.py", FEED)
+        self.file = self.root.parent / fd.PAIRS_NAME
+
+    def check(self, *extra: str) -> tuple[int, str, str]:
+        return run(
+            "check", "--src-root", str(self.root), "--pairs", str(self.file), *extra
+        )
+
+    def record(self, text: str) -> None:
+        self.file.write_bytes((HEADER + text).encode("utf-8"))
+
+    def test_an_unrecorded_pair_fails(self) -> None:
+        self.record("")
+        code, printed, errors = self.check()
+        self.assertEqual(code, 1)
+        self.assertIn("one.tally", printed)
+        self.assertIn("two.tally", printed)
+        self.assertIn("reported | one.tally | two.tally |", printed)
+        self.assertIn("1 unrecorded", printed)
+        self.assertIn("failed", printed)
+        self.assertNotIn("Traceback", errors)
+
+    def test_a_recorded_pair_passes(self) -> None:
+        self.record(PAIR)
+        code, printed, _ = self.check()
+        self.assertEqual(code, 0)
+        self.assertIn("0 unrecorded", printed)
+        self.assertIn("passed", printed)
+
+    def test_the_names_of_an_entry_may_be_in_either_order(self) -> None:
+        self.record("reported | two.tally | one.tally | Kept apart.\n")
+        self.assertEqual(self.check()[0], 0)
+
+    def test_an_entry_without_a_reason_fails(self) -> None:
+        self.record("reported | one.tally | two.tally |\n")
+        code, printed, _ = self.check()
+        self.assertEqual(code, 1)
+        self.assertIn("1 without a reason", printed)
+
+    def test_an_entry_for_a_function_that_is_gone_fails(self) -> None:
+        self.record(PAIR + "reported | gone.f | one.tally | Was a sibling.\n")
+        code, printed, _ = self.check()
+        self.assertEqual(code, 1)
+        self.assertIn("gone.f", printed)
+        self.assertIn("1 naming nothing", printed)
+
+    def test_a_numbered_name_that_does_not_exist_fails(self) -> None:
+        self.record(PAIR + "by-hand | one.tally#2 | other.feed | Read alike.\n")
+        code, printed, _ = self.check()
+        self.assertEqual(code, 1)
+        self.assertIn("one.tally#2", printed)
+
+    def test_a_pair_no_longer_reported_is_noted(self) -> None:
+        self.record(PAIR + "reported | other.feed | other.groom | Were alike once.\n")
+        code, printed, _ = self.check()
+        self.assertEqual(code, 0)
+        self.assertIn("1 no longer reported", printed)
+        self.assertIn("other.groom", printed)
+
+    def test_a_pair_added_by_hand_is_never_noted(self) -> None:
+        self.record(PAIR + "by-hand | other.feed | other.groom | Read alike.\n")
+        code, printed, _ = self.check()
+        self.assertEqual(code, 0)
+        self.assertIn("0 no longer reported", printed)
+
+    def test_a_skipped_file_is_a_configuration_error(self) -> None:
+        self.record(PAIR)
+        write(self.root, "bad.py", "def (\n")
+        code, _, errors = self.check()
+        self.assertEqual(code, 2)
+        self.assertIn("bad.py", errors)
+        self.assertIn("whole tree", errors)
+        self.assertNotIn("Traceback", errors)
+
+    def test_a_missing_file_is_a_configuration_error(self) -> None:
+        code, _, errors = self.check()
+        self.assertEqual(code, 2)
+        self.assertIn("--add", errors)
+
+    def test_a_malformed_file_is_a_configuration_error(self) -> None:
+        self.file.write_bytes(b"nonsense\n")
+        code, _, errors = self.check()
+        self.assertEqual(code, 2)
+        self.assertIn("line 1", errors)
+
+    def test_the_files_thresholds_are_used(self) -> None:
+        write(self.root, "two.py", NEAR_TALLY)
+        self.record("")
+        self.assertEqual(self.check()[0], 1)
+        self.file.write_bytes(b"doc-min: 1.00\nbody-min: 1.00\nmin-tokens: 12\n")
+        code, printed, _ = self.check()
+        self.assertEqual(code, 0)
+        self.assertIn("0 unrecorded", printed)
+
+    def test_the_files_token_minimum_is_used(self) -> None:
+        self.file.write_bytes(b"doc-min: 0.80\nbody-min: 0.85\nmin-tokens: 500\n")
+        self.assertEqual(self.check()[0], 0)
+
+    def test_add_creates_the_file_and_fails(self) -> None:
+        code, printed, _ = self.check("--add")
+        self.assertEqual(code, 1)
+        self.assertIn("1 added", printed)
+        recorded = fd.read_recorded(self.file)
+        self.assertEqual(
+            (recorded.doc_min, recorded.body_min, recorded.min_tokens),
+            (fd.DOC_MIN, fd.BODY_MIN, fd.MIN_TOKENS),
+        )
+        self.assertEqual(
+            recorded.entries, [fd.Entry("reported", "one.tally", "two.tally", "")]
+        )
+
+    def test_add_then_a_reason_passes(self) -> None:
+        self.check("--add")
+        text = self.file.read_text(encoding="utf-8")
+        self.file.write_bytes(
+            text.replace("two.tally |", "two.tally | Kept apart.").encode("utf-8")
+        )
+        self.assertEqual(self.check()[0], 0)
+
+    def test_add_keeps_what_is_recorded(self) -> None:
+        self.file.write_bytes(
+            (
+                "# Our pairs.\n"
+                + HEADER
+                + "by-hand | other.feed | other.groom | Read alike.\n"
+            ).encode("utf-8")
+        )
+        self.assertEqual(self.check("--add")[0], 1)
+        recorded = fd.read_recorded(self.file)
+        self.assertEqual(recorded.preamble, ["# Our pairs."])
+        self.assertEqual(
+            [entry.kind for entry in recorded.entries], ["reported", "by-hand"]
+        )
+
+    def test_add_with_nothing_to_add_leaves_the_file_alone(self) -> None:
+        self.record(PAIR)
+        before = self.file.read_bytes()
+        code, printed, _ = self.check("--add")
+        self.assertEqual(code, 0)
+        self.assertIn("0 added", printed)
+        self.assertEqual(self.file.read_bytes(), before)
+
+    def test_a_getter_and_setter_are_recorded_by_number(self) -> None:
+        write(self.root, "box.py", BOX)
+        self.record(PAIR)
+        code, printed, _ = self.check()
+        self.assertEqual(code, 1)
+        self.assertIn("reported | box.Box.width | box.Box.width#2 |", printed)
+        self.record(PAIR + "reported | box.Box.width | box.Box.width#2 | A pair.\n")
+        self.assertEqual(self.check()[0], 0)
+
+    def test_the_default_file_is_in_the_working_directory(self) -> None:
+        self.record(PAIR)
+        with contextlib.chdir(self.root.parent):
+            code, _, _ = run("check", "--src-root", str(self.root))
+        self.assertEqual(code, 0)
+
+    def test_check_writes_no_cache(self) -> None:
+        self.record(PAIR)
+        with contextlib.chdir(self.root.parent):
+            self.assertEqual(self.check()[0], 0)
+        self.assertEqual(list(self.root.parent.rglob(fd.CACHE_NAME)), [])
+
+    def test_a_source_root_that_is_not_a_folder_is_a_configuration_error(self) -> None:
+        self.record(PAIR)
+        code, _, errors = run(
+            "check", "--src-root", str(self.root / "none"), "--pairs", str(self.file)
+        )
+        self.assertEqual(code, 2)
+        self.assertIn("--src-root", errors)
+
+
+class ExamineTest(TreeCase):
+    def test_an_entry_with_one_name_gone_is_listed_once(self) -> None:
+        write(self.root, "other.py", FEED)
+        functions = fd.collect(self.root)
+        entry = fd.Entry("reported", "gone.f", "other.feed", "")
+        recorded = fd.Recorded(0.8, 0.85, 12, [entry], [])
+        verdict = fd.examine(functions, [], recorded)
+        self.assertEqual(verdict.vanished, [entry])
+        self.assertEqual(verdict.no_reason, [])
+        self.assertEqual(verdict.no_longer_reported, [])
+        self.assertTrue(verdict.failed)
+
+
 if __name__ == "__main__":
     unittest.main()
